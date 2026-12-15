@@ -187,7 +187,7 @@ def reciprocal_rank_fusion(
             haystack = f"{entry.section}\n{entry.content}".lower()
             matched_count = sum(1 for ident in identifiers if ident.lower() in haystack)
             if matched_count > 0:
-                boost = 0.008 * min(matched_count, 3)
+                boost = 0.0025 * min(matched_count, 3)
                 entry.exact_match_boost = round(boost, 6)
                 entry.rrf_score += boost
 

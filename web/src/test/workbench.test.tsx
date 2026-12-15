@@ -27,6 +27,25 @@ describe("CitationText", () => {
     fireEvent.click(validChip);
     expect(onSelect).toHaveBeenCalledWith("production-rag-architecture-guide:p.3");
   });
+
+  it("renders grouped multi-citations as independent clickable chips", () => {
+    const onSelect = vi.fn();
+    render(
+      <CitationText
+        text="Parameters are defined in [docA:p.3, docB:p.2]."
+        validCitationKeys={new Set(["doca:p.3", "docb:p.2"])}
+        activeCitation={null}
+        onSelectCitation={onSelect}
+      />
+    );
+
+    const chipA = screen.getByRole("button", { name: "[doca:p.3]" });
+    const chipB = screen.getByRole("button", { name: "[docb:p.2]" });
+    fireEvent.click(chipA);
+    fireEvent.click(chipB);
+    expect(onSelect).toHaveBeenNthCalledWith(1, "doca:p.3");
+    expect(onSelect).toHaveBeenNthCalledWith(2, "docb:p.2");
+  });
 });
 
 describe("LatencyBar", () => {
@@ -77,7 +96,7 @@ describe("TraceInspector", () => {
           rrf_score: 0.0241,
           vector_rank: 2,
           lexical_rank: 1,
-          exact_match_boost: 0.008,
+          exact_match_boost: 0.0025,
           snippet: "Exceeding RL-TIER-A returns HTTP 429 with error code ERR_RATE_4291.",
         },
       ],
@@ -111,6 +130,6 @@ describe("TraceInspector", () => {
     expect(screen.getByText("qry-abc123456789")).toBeInTheDocument();
     expect(screen.getByText("citations verified")).toBeInTheDocument();
     expect(screen.getByText("[deployment-slo-checklist:p.2]")).toBeInTheDocument();
-    expect(screen.getByText("exact-token boost +0.008")).toBeInTheDocument();
+    expect(screen.getByText("exact-token boost +0.0025")).toBeInTheDocument();
   });
 });

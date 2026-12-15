@@ -7,7 +7,10 @@ from dataclasses import dataclass
 
 from app.services.retrieval import RankedCandidate
 
-CITATION_RE = re.compile(r"\[([a-z0-9][a-z0-9_-]{1,79})\s*:\s*p\.?\s*(\d+)\]", re.IGNORECASE)
+BRACKET_GROUP_RE = re.compile(r"\[([^\[\]\n]+)\]")
+SINGLE_CITATION_RE = re.compile(r"^([a-z0-9][a-z0-9_-]{1,79})\s*:\s*p\.?\s*(\d+)$", re.IGNORECASE)
+SAME_DOC_PAGE_RE = re.compile(r"^p\.?\s*(\d+)$", re.IGNORECASE)
+CITATION_SPLIT_RE = re.compile(r"\s*[,;]\s*")
 
 
 @dataclass(slots=True)
@@ -18,17 +21,41 @@ class CitationVerificationResult:
     citation_check_passed: bool
 
 
+def _parse_bracket_citations(inner: str) -> list[str]:
+    """Parse single or grouped citation tokens inside `[...]` if every token is a citation."""
+    stripped = inner.strip()
+    if not stripped:
+        return []
+    parts = CITATION_SPLIT_RE.split(stripped)
+    keys: list[str] = []
+    last_slug: str | None = None
+    for part in parts:
+        full_match = SINGLE_CITATION_RE.match(part)
+        if full_match is not None:
+            slug = full_match.group(1).lower()
+            page = int(full_match.group(2))
+            last_slug = slug
+            keys.append(f"{slug}:p.{page}")
+            continue
+        if last_slug is not None:
+            page_match = SAME_DOC_PAGE_RE.match(part)
+            if page_match is not None:
+                page = int(page_match.group(1))
+                keys.append(f"{last_slug}:p.{page}")
+                continue
+        return []
+    return keys
+
+
 def extract_citations(text: str) -> list[str]:
-    """Extract normalized unique `[doc_slug:p.X]` citation keys preserving order of appearance."""
+    """Extract normalized unique `[doc_slug:p.X]` citation keys (single or grouped) in order."""
     seen: set[str] = set()
     ordered: list[str] = []
-    for match in CITATION_RE.finditer(text):
-        slug = match.group(1).lower()
-        page = int(match.group(2))
-        key = f"{slug}:p.{page}"
-        if key not in seen:
-            seen.add(key)
-            ordered.append(key)
+    for match in BRACKET_GROUP_RE.finditer(text):
+        for key in _parse_bracket_citations(match.group(1)):
+            if key not in seen:
+                seen.add(key)
+                ordered.append(key)
     return ordered
 
 

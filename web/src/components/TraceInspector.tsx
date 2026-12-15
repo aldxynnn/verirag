@@ -225,7 +225,7 @@ export function TraceInspector({
                       </p>
                       {chunk.exact_match_boost > 0 ? (
                         <p className="mt-1.5 font-mono text-xs text-signal">
-                          exact-token boost +{chunk.exact_match_boost.toFixed(3)}
+                          exact-token boost +{chunk.exact_match_boost.toFixed(4)}
                         </p>
                       ) : null}
                     </li>

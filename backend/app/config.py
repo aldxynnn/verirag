@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     rrf_lexical_weight: float = Field(default=0.40, ge=0.0, le=1.0)
     default_top_k: int = Field(default=5, ge=1, le=20)
     retrieval_candidate_limit: int = Field(default=20, ge=5, le=100)
-    min_vector_score_threshold: float = Field(default=0.52, ge=0.0, le=1.0)
+    min_vector_score_threshold: float = Field(default=0.67, ge=0.0, le=1.0)
     min_lexical_score_threshold: float = Field(default=0.05, ge=0.0, le=10.0)
     min_rrf_score_threshold: float = Field(default=0.014, ge=0.0, le=1.0)
     max_extract_retries: int = Field(default=2, ge=0, le=5)
