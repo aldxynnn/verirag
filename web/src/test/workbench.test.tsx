@@ -1,0 +1,116 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { CitationText } from "@/components/CitationText";
+import { LatencyBar } from "@/components/LatencyBar";
+import { TraceInspector } from "@/components/TraceInspector";
+import type { TraceRecord } from "@/lib/types";
+
+describe("CitationText", () => {
+  it("renders interactive citation chips and triggers selection callback", () => {
+    const onSelect = vi.fn();
+    render(
+      <CitationText
+        text="HNSW uses m=16 [production-rag-architecture-guide:p.3] and invalid [fake:p.9]."
+        validCitationKeys={new Set(["production-rag-architecture-guide:p.3"])}
+        activeCitation={null}
+        onSelectCitation={onSelect}
+      />
+    );
+
+    const validChip = screen.getByRole("button", {
+      name: "[production-rag-architecture-guide:p.3]",
+    });
+    const invalidChip = screen.getByRole("button", { name: "[fake:p.9]" });
+    expect(validChip).toHaveAttribute("title", expect.stringContaining("Inspect retrieved chunk"));
+    expect(invalidChip).toHaveAttribute("title", expect.stringContaining("Unverified citation"));
+
+    fireEvent.click(validChip);
+    expect(onSelect).toHaveBeenCalledWith("production-rag-architecture-guide:p.3");
+  });
+});
+
+describe("LatencyBar", () => {
+  it("displays stage timing breakdown and total latency", () => {
+    render(<LatencyBar embedMs={120} retrieveMs={18} llmMs={860} totalMs={998} />);
+    expect(screen.getByText("998 ms total")).toBeInTheDocument();
+    expect(screen.getByText("emb 120 ms")).toBeInTheDocument();
+    expect(screen.getByText("ret 18 ms")).toBeInTheDocument();
+    expect(screen.getByText("llm 860 ms")).toBeInTheDocument();
+  });
+});
+
+describe("TraceInspector", () => {
+  it("renders empty state when no trace or chunks exist", () => {
+    render(
+      <TraceInspector
+        trace={null}
+        liveChunks={[]}
+        recentTraces={[]}
+        activeCitation={null}
+        onSelectCitation={vi.fn()}
+        onSelectTrace={vi.fn()}
+        isStreaming={false}
+      />
+    );
+    expect(screen.getByText("No active request trace")).toBeInTheDocument();
+  });
+
+  it("renders trace telemetry, chunk scores, and exact-token boost", () => {
+    const trace: TraceRecord = {
+      request_id: "qry-abc123456789",
+      endpoint: "query",
+      query_text: "What causes ERR_RATE_4291?",
+      retrieval_mode: "hybrid_rrf",
+      rerank_enabled: true,
+      provider: "gemini",
+      model: "gemini-3.8-flash",
+      top_k_chunks: [
+        {
+          chunk_id: "c1",
+          doc_slug: "deployment-slo-checklist",
+          title: "Deployment SLO Checklist",
+          page: 2,
+          section: "Rate Limit Quotas",
+          citation_key: "deployment-slo-checklist:p.2",
+          vector_score: 0.742,
+          lexical_score: 0.618,
+          rrf_score: 0.0241,
+          vector_rank: 2,
+          lexical_rank: 1,
+          exact_match_boost: 0.008,
+          snippet: "Exceeding RL-TIER-A returns HTTP 429 with error code ERR_RATE_4291.",
+        },
+      ],
+      embed_ms: 145,
+      retrieve_ms: 19,
+      llm_ms: 780,
+      total_ms: 944,
+      prompt_tokens: 912,
+      completion_tokens: 134,
+      estimated_cost_usd: 0.00237,
+      citations_found: ["deployment-slo-checklist:p.2"],
+      invalid_citations: [],
+      citation_check_passed: true,
+      refused: false,
+      refusal_reason: null,
+      injection_detected: false,
+    };
+
+    render(
+      <TraceInspector
+        trace={trace}
+        liveChunks={trace.top_k_chunks}
+        recentTraces={[trace]}
+        activeCitation="deployment-slo-checklist:p.2"
+        onSelectCitation={vi.fn()}
+        onSelectTrace={vi.fn()}
+        isStreaming={false}
+      />
+    );
+
+    expect(screen.getByText("qry-abc123456789")).toBeInTheDocument();
+    expect(screen.getByText("citations verified")).toBeInTheDocument();
+    expect(screen.getByText("[deployment-slo-checklist:p.2]")).toBeInTheDocument();
+    expect(screen.getByText("exact-token boost +0.008")).toBeInTheDocument();
+  });
+});
