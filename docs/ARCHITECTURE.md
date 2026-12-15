@@ -1,4 +1,4 @@
-# VeriRAG — System Architecture (`v1.0.0`)
+# VeriRAG — System Architecture (`v1.0.1`)
 
 VeriRAG is a grounded Hybrid RAG, structured JSON extraction, and automated LLM evaluation workbench built around **FastAPI (Python 3.12)**, **PostgreSQL 17 + `pgvector`**, **Google Gemini active models (`gemini-3.8-flash` / `gemini-3.5-flash-lite` / `gemini-embedding-2`)**, and a **Next.js App Router** precision workbench.
 
@@ -78,7 +78,7 @@ flowchart TB
   - `vector_only` fetches top-K chunks strictly by `1 - (embedding <=> $query_vec)`.
   - `hybrid_rrf` fetches top-20 dense + top-20 lexical candidates and fuses them via:
     `RRF(d) = 0.60 / (60 + rank_vec(d)) + 0.40 / (60 + rank_lex(d))`
-  - Optional exact-identifier boost (`+0.008` per verbatim match up to 3) elevates chunks containing opaque diagnostic codes (`ERR_RATE_4291`, `ERR_AUTH_4019`, `PGV-204`, `SQLSTATE 53300`, `RL-TIER-A`) that pure dense embeddings often smooth over.
+  - Optional exact-identifier boost (`+0.0025` per verbatim match up to 3) elevates chunks containing opaque diagnostic codes (`ERR_RATE_4291`, `ERR_AUTH_4019`, `PGV-204`, `SQLSTATE 53300`, `RL-TIER-A`) that pure dense embeddings often smooth over.
 - **Short DB Sessions:** External HTTP calls (`embed_texts`, `stream_generate_text`, `generate_text`) always execute **outside** active SQLAlchemy sessions so `asyncpg` connections (`pool_size=10, max_overflow=10`) are never stalled by LLM streaming latency.
 
 ## 4. Guardrails, Citation Verification & Structured Extraction
@@ -90,7 +90,7 @@ flowchart TB
    - Queries whose retrieved evidence falls below calibrated dense/lexical/RRF thresholds abstain prior to generation (saving LLM tokens and preventing hallucination).
    - Generated responses returning `INSUFFICIENT_EVIDENCE` are also captured as honest refusals (`refused = true`).
 3. **Inline Citation Verifier (`app/services/citations.py`):**
-   - Extracts every `[doc_slug:p.X]` marker and validates it deterministically against the retrieved top-K `(doc_slug, page)` set, flagging any fabricated or missing citation in the persisted trace.
+   - Extracts every single (`[doc_slug:p.X]`) and grouped (`[docA:p.3, docB:p.2]`) marker and validates each key deterministically against the retrieved top-K `(doc_slug, page)` set, flagging any fabricated or missing citation in the persisted trace.
 4. **Structured Extraction (`app/services/extraction.py`):**
    - `POST /api/extract` validates JSON responses against strict Pydantic v2 models (`ConfigDict(extra="forbid")`: `IncidentReportExtraction`, `PolicyRequirementExtraction`, `ArchitectureSpecExtraction`).
    - On `ValidationError`, feeds exact field errors back to the model for up to `MAX_EXTRACT_RETRIES = 2` bounded retries, returning HTTP `422` (`ERR_SCHEMA_4220`) if all attempts fail.
@@ -99,7 +99,7 @@ flowchart TB
 
 | Subsystem | Key Responsibilities | Key Files |
 | :--- | :--- | :--- |
-| **Config & Security** | Fail-fast model policy (rejects deprecated `gemini-2.5-flash`), CORS allowlist, `OPENAPI_ENABLED=false`, bounded LRU rate limiter (`RL-TIER-A/B/C`) | [`backend/app/config.py`](../backend/app/config.py), [`backend/app/middleware/rate_limit.py`](../backend/app/middleware/rate_limit.py), [`backend/app/main.py`](../backend/app/main.py) |
+| **Config & Security** | Fail-fast model policy (rejects deprecated `gemini-2.5-flash`), outermost CORS allowlist (preserving CORS on `429`), `OPENAPI_ENABLED=false`, rightmost-hop XFF bounded LRU rate limiter (`RL-TIER-A/B/C`), read-only built-in seed corpus protection (`HTTP 403`) | [`backend/app/config.py`](../backend/app/config.py), [`backend/app/middleware/rate_limit.py`](../backend/app/middleware/rate_limit.py), [`backend/app/main.py`](../backend/app/main.py) |
 | **Database & Migrations** | PostgreSQL 17 + `pgvector` HNSW + GIN `tsvector`, FK indexes, autovacuum tuning, `query_traces`, `eval_runs` | [`backend/app/db/models.py`](../backend/app/db/models.py), [`backend/alembic/versions/0001_initial_schema.py`](../backend/alembic/versions/0001_initial_schema.py) |
 | **Providers** | Header-authenticated async `httpx` Gemini REST client (`gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-embedding-2` MRL 768d) + explicitly tagged offline test double | [`backend/app/providers/base.py`](../backend/app/providers/base.py), [`backend/app/providers/gemini.py`](../backend/app/providers/gemini.py), [`backend/app/providers/offline.py`](../backend/app/providers/offline.py) |
 | **RAG Core Services** | Ingestion, RRF retrieval, guardrails, citation verifier, Pydantic v2 bounded-retry extraction, SSE query pipeline | [`backend/app/services/ingestion.py`](../backend/app/services/ingestion.py), [`backend/app/services/retrieval.py`](../backend/app/services/retrieval.py), [`backend/app/services/guardrails.py`](../backend/app/services/guardrails.py), [`backend/app/services/citations.py`](../backend/app/services/citations.py), [`backend/app/services/extraction.py`](../backend/app/services/extraction.py), [`backend/app/services/query_pipeline.py`](../backend/app/services/query_pipeline.py) |
