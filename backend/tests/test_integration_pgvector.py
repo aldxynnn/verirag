@@ -110,10 +110,18 @@ async def test_document_upload_deduplication_and_delete(live_client: AsyncClient
     )
     assert bad_pdf.status_code == 400
 
-    # Delete cascades cleanly
+    # Delete cascades cleanly for user-uploaded documents
     deleted = await live_client.delete(f"/api/documents/{doc_id}")
     assert deleted.status_code == 200
     assert deleted.json()["deleted_id"] == doc_id
+
+    # Built-in seed corpus documents are protected with HTTP 403
+    docs_list = (await live_client.get("/api/documents")).json()["documents"]
+    builtin_doc = next(d for d in docs_list if d["is_builtin"])
+    forbidden = await live_client.delete(f"/api/documents/{builtin_doc['id']}")
+    assert forbidden.status_code == 403
+    assert forbidden.json()["detail"]["code"] == "ERR_BUILTIN_PROTECTED"
+    assert (await live_client.get("/api/documents")).json()["total_documents"] == 6
 
 
 @pytest.mark.integration

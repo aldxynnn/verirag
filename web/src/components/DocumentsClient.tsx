@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, deleteDocument, fetchDocuments, uploadDocument } from "@/lib/api";
 import { formatBytes, formatShortHash } from "@/lib/format";
 import type { DocumentItem } from "@/lib/types";
-import { IconTrash, IconUpload } from "./Icons";
+import { IconShield, IconTrash, IconUpload } from "./Icons";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
@@ -102,6 +102,7 @@ export function DocumentsClient() {
   };
 
   const handleDelete = async (doc: DocumentItem) => {
+    if (doc.is_builtin) return;
     setDeletingId(doc.id);
     setError(null);
     setStatusNotice(null);
@@ -260,7 +261,15 @@ export function DocumentsClient() {
                       <div className="text-xs">{doc.embedding_model}</div>
                     </td>
                     <td className="px-4 py-3 align-top text-right">
-                      {confirmDeleteId === doc.id ? (
+                      {doc.is_builtin ? (
+                        <span
+                          title="Built-in seed corpus documents are read-only and cannot be deleted."
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-[2px] border border-hairline bg-surface-subtle px-2 py-1 font-mono text-xs text-ink-secondary"
+                        >
+                          <IconShield className="h-3.5 w-3.5 shrink-0" />
+                          <span>Protected seed</span>
+                        </span>
+                      ) : confirmDeleteId === doc.id ? (
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"

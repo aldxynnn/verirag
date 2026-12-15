@@ -114,6 +114,14 @@ async def delete_document(document_id: str, request: Request) -> DocumentDeleteR
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail={"code": "ERR_NOT_FOUND", "message": "Document not found."},
             )
+        if doc.is_builtin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "code": "ERR_BUILTIN_PROTECTED",
+                    "message": "Built-in seed corpus documents are read-only and cannot be deleted.",
+                },
+            )
         slug = doc.doc_slug
         await session.delete(doc)
         await session.commit()

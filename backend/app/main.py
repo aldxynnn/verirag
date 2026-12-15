@@ -72,26 +72,29 @@ def create_app(
 
     app = FastAPI(
         title="VeriRAG API",
-        version="1.0.0",
+        version="1.0.1",
         docs_url=docs_url,
         redoc_url=redoc_url,
         openapi_url=openapi_url,
         lifespan=lifespan,
     )
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=cfg.cors_origins_list,
-        allow_credentials=False,
-        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "Accept", "X-Request-Id"],
-    )
+    # Register RateLimitMiddleware before CORSMiddleware: Starlette wraps middleware in
+    # LIFO order so CORSMiddleware stays outermost and attaches Access-Control-Allow-Origin
+    # even on HTTP 429 rate-limit responses.
     app.add_middleware(
         RateLimitMiddleware,
         query_rpm=cfg.rate_limit_requests_per_minute,
         mutation_rpm=cfg.rate_limit_mutation_rpm,
         read_rpm=cfg.rate_limit_read_rpm,
         max_buckets=cfg.rate_limit_max_buckets,
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.cors_origins_list,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Accept", "X-Request-Id"],
     )
 
     app.include_router(routes_health.router)

@@ -70,10 +70,10 @@ def extract_client_ip(request: Request) -> str:
     """Extract client IP safely, trusting the last proxy hop when behind Railway/Vercel."""
     forwarded = request.headers.get("x-forwarded-for", "").strip()
     if forwarded:
-        # Use rightmost non-empty hop appended by trusted reverse proxy; fall back to first token
+        # Use rightmost non-empty hop appended by the trusted reverse proxy (Railway/Vercel).
         parts = [p.strip() for p in forwarded.split(",") if p.strip()]
         if parts:
-            return parts[0][:64]
+            return parts[-1][:64]
     if request.client and request.client.host:
         return request.client.host[:64]
     return "unknown"
