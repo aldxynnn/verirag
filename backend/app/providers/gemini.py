@@ -227,28 +227,55 @@ class GeminiProvider:
         temperature: float = 0.1,
         json_mode: bool = False,
     ) -> GenerationResult:
-        target_model = model or self._default_model
-        url = f"{self._base_url}/models/{target_model}:generateContent"
+        requested = model or self._default_model
+        candidate_models = [requested]
+        if requested != self._lite_model:
+            candidate_models.append(self._lite_model)
+
         payload = self._build_generate_payload(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             temperature=temperature,
             json_mode=json_mode,
         )
-        data = await self._post_with_retry(url, payload)
-        text = self._extract_candidate_text(data).strip()
-        prompt_tokens, completion_tokens = self._extract_usage(data)
-        if prompt_tokens == 0:
-            prompt_tokens = estimate_tokens(system_prompt + user_prompt)
-        if completion_tokens == 0:
-            completion_tokens = estimate_tokens(text)
-        return GenerationResult(
-            text=text,
-            prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens,
-            model=target_model,
-            provider=self.provider_name,
-        )
+
+        last_exc: GeminiProviderError | None = None
+        for idx, target_model in enumerate(candidate_models):
+            url = f"{self._base_url}/models/{target_model}:generateContent"
+            try:
+                data = await self._post_with_retry(url, payload)
+                text = self._extract_candidate_text(data).strip()
+                prompt_tokens, completion_tokens = self._extract_usage(data)
+                if prompt_tokens == 0:
+                    prompt_tokens = estimate_tokens(system_prompt + user_prompt)
+                if completion_tokens == 0:
+                    completion_tokens = estimate_tokens(text)
+                return GenerationResult(
+                    text=text,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    model=target_model,
+                    provider=self.provider_name,
+                )
+            except GeminiProviderError as exc:
+                last_exc = exc
+                if (
+                    exc.status_code in RETRYABLE_STATUS_CODES or exc.status_code is None
+                ) and idx + 1 < len(candidate_models):
+                    logger.warning(
+                        "Primary Gemini model unavailable; falling back to lite tier",
+                        extra={
+                            "extra_fields": {
+                                "failed_model": target_model,
+                                "fallback_model": candidate_models[idx + 1],
+                                "status": exc.status_code,
+                            }
+                        },
+                    )
+                    continue
+                raise
+
+        raise last_exc or GeminiProviderError("Gemini generation failed.")
 
     async def stream_generate_text(
         self,
@@ -258,8 +285,11 @@ class GeminiProvider:
         model: str | None = None,
         temperature: float = 0.1,
     ) -> AsyncIterator[StreamEvent]:
-        target_model = model or self._default_model
-        url = f"{self._base_url}/models/{target_model}:streamGenerateContent?alt=sse"
+        requested = model or self._default_model
+        candidate_models = [requested]
+        if requested != self._lite_model:
+            candidate_models.append(self._lite_model)
+
         payload = self._build_generate_payload(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
@@ -267,53 +297,82 @@ class GeminiProvider:
             json_mode=False,
         )
 
-        prompt_tokens = 0
-        completion_tokens = 0
-        accumulated = []
+        for idx, target_model in enumerate(candidate_models):
+            url = f"{self._base_url}/models/{target_model}:streamGenerateContent?alt=sse"
+            prompt_tokens = 0
+            completion_tokens = 0
+            accumulated: list[str] = []
 
-        try:
-            async with self._client.stream("POST", url, json=payload) as response:
-                if response.status_code >= 400:
-                    body = (await response.aread()).decode("utf-8", errors="replace")[:300]
-                    raise GeminiProviderError(
-                        f"Gemini stream failed with HTTP {response.status_code}: {body}",
-                        status_code=response.status_code,
-                    )
-                async for line in response.aiter_lines():
-                    if not line or not line.startswith("data:"):
-                        continue
-                    raw_json = line[5:].strip()
-                    if not raw_json or raw_json == "[DONE]":
-                        continue
-                    try:
-                        chunk = json.loads(raw_json)
-                    except json.JSONDecodeError:
-                        continue
-                    p_tok, c_tok = self._extract_usage(chunk)
-                    if p_tok > 0:
-                        prompt_tokens = p_tok
-                    if c_tok > 0:
-                        completion_tokens = c_tok
-                    delta = self._extract_candidate_text(chunk)
-                    if delta:
-                        accumulated.append(delta)
-                        yield StreamEvent(
-                            delta=delta,
-                            done=False,
-                            model=target_model,
-                            provider=self.provider_name,
+            try:
+                async with self._client.stream("POST", url, json=payload) as response:
+                    if response.status_code >= 400:
+                        body = (await response.aread()).decode("utf-8", errors="replace")[:300]
+                        if response.status_code in RETRYABLE_STATUS_CODES and idx + 1 < len(
+                            candidate_models
+                        ):
+                            logger.warning(
+                                "Primary Gemini stream unavailable; falling back to lite tier",
+                                extra={
+                                    "extra_fields": {
+                                        "failed_model": target_model,
+                                        "fallback_model": candidate_models[idx + 1],
+                                        "status": response.status_code,
+                                    }
+                                },
+                            )
+                            continue
+                        raise GeminiProviderError(
+                            f"Gemini stream failed with HTTP {response.status_code}: {body}",
+                            status_code=response.status_code,
                         )
-        except httpx.HTTPError as exc:
-            raise GeminiProviderError(
-                f"Gemini streaming transport error: {exc.__class__.__name__}"
-            ) from exc
+                    async for line in response.aiter_lines():
+                        if not line or not line.startswith("data:"):
+                            continue
+                        raw_json = line[5:].strip()
+                        if not raw_json or raw_json == "[DONE]":
+                            continue
+                        try:
+                            chunk = json.loads(raw_json)
+                        except json.JSONDecodeError:
+                            continue
+                        p_tok, c_tok = self._extract_usage(chunk)
+                        if p_tok > 0:
+                            prompt_tokens = p_tok
+                        if c_tok > 0:
+                            completion_tokens = c_tok
+                        delta = self._extract_candidate_text(chunk)
+                        if delta:
+                            accumulated.append(delta)
+                            yield StreamEvent(
+                                delta=delta,
+                                done=False,
+                                model=target_model,
+                                provider=self.provider_name,
+                            )
+            except httpx.HTTPError as exc:
+                if idx + 1 < len(candidate_models):
+                    logger.warning(
+                        "Primary Gemini stream transport error; falling back to lite tier",
+                        extra={
+                            "extra_fields": {
+                                "failed_model": target_model,
+                                "fallback_model": candidate_models[idx + 1],
+                                "error": exc.__class__.__name__,
+                            }
+                        },
+                    )
+                    continue
+                raise GeminiProviderError(
+                    f"Gemini streaming transport error: {exc.__class__.__name__}"
+                ) from exc
 
-        full_text = "".join(accumulated)
-        yield StreamEvent(
-            delta="",
-            done=True,
-            prompt_tokens=prompt_tokens or estimate_tokens(system_prompt + user_prompt),
-            completion_tokens=completion_tokens or estimate_tokens(full_text),
-            model=target_model,
-            provider=self.provider_name,
-        )
+            full_text = "".join(accumulated)
+            yield StreamEvent(
+                delta="",
+                done=True,
+                prompt_tokens=prompt_tokens or estimate_tokens(system_prompt + user_prompt),
+                completion_tokens=completion_tokens or estimate_tokens(full_text),
+                model=target_model,
+                provider=self.provider_name,
+            )
+            return

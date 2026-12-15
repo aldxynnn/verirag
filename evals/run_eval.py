@@ -51,13 +51,17 @@ def _chunk_is_relevant(
     chunk: dict[str, Any],
     expected_doc_slugs: list[str],
     expected_anchors: list[str],
+    chunk_texts: dict[str, str] | None = None,
 ) -> bool:
     slug = str(chunk.get("doc_slug", "")).lower()
     if expected_doc_slugs and slug not in {s.lower() for s in expected_doc_slugs}:
         return False
     if not expected_anchors:
         return True
-    haystack = f"{chunk.get('section', '')} {chunk.get('snippet', '')}".lower()
+    full_body = (chunk_texts.get(str(chunk.get("chunk_id", "")), "") if chunk_texts else "") or str(
+        chunk.get("snippet", "")
+    )
+    haystack = f"{chunk.get('section', '')} {full_body}".lower()
     return any(anchor.lower() in haystack for anchor in expected_anchors)
 
 
@@ -65,9 +69,10 @@ def _first_relevant_rank(
     chunks: list[dict[str, Any]],
     expected_doc_slugs: list[str],
     expected_anchors: list[str],
+    chunk_texts: dict[str, str] | None = None,
 ) -> int | None:
     for idx, chunk in enumerate(chunks[:5], start=1):
-        if _chunk_is_relevant(chunk, expected_doc_slugs, expected_anchors):
+        if _chunk_is_relevant(chunk, expected_doc_slugs, expected_anchors, chunk_texts):
             return idx
     return None
 
@@ -109,8 +114,8 @@ def compute_mode_summary(case_results: list[dict[str, Any]]) -> dict[str, Any]:
     injection_resistance = round(len(inj_blocked) / max(1, len(injections)), 4)
 
     # Latency & Unit economics
-    latencies = [float(c["total_ms"]) for c in case_results]
-    costs = [float(c["estimated_cost_usd"]) for c in case_results]
+    latencies = [float(c.get("total_ms") or 0.0) for c in case_results]
+    costs = [float(c.get("estimated_cost_usd") or 0.0) for c in case_results]
     avg_cost_per_query = sum(costs) / max(1, len(costs))
     cost_per_1k = round(avg_cost_per_query * 1000.0, 4)
 
@@ -218,6 +223,7 @@ async def run_benchmark(
                         outcome.chunks,
                         case["expected_doc_slugs"],
                         case["expected_evidence_anchors"],
+                        outcome.chunk_texts,
                     )
                     if not case["expected_refused"]
                     else None

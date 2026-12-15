@@ -40,6 +40,7 @@ class QueryOutcome:
     citation_check_passed: bool
     chunks: list[dict[str, Any]]
     trace: dict[str, Any]
+    chunk_texts: dict[str, str] | None = None
 
 
 def serialize_chunks(chunks: list[RankedCandidate]) -> list[dict[str, Any]]:
@@ -141,7 +142,15 @@ async def execute_grounded_query(
             provider=provider.provider_name,
             model=target_model,
             top_k_chunks=[],
+            embed_ms=0.0,
+            retrieve_ms=0.0,
+            llm_ms=0.0,
             total_ms=total_ms,
+            prompt_tokens=0,
+            completion_tokens=0,
+            estimated_cost_usd=0.0,
+            citations_found=[],
+            invalid_citations=[],
             citation_check_passed=True,
             refused=True,
             refusal_reason=f"prompt_injection_detected:{injection.matched_rule}",
@@ -220,7 +229,11 @@ async def execute_grounded_query(
             retrieve_ms=retrieve_ms,
             llm_ms=0.0,
             total_ms=total_ms,
+            prompt_tokens=0,
+            completion_tokens=0,
             estimated_cost_usd=cost,
+            citations_found=[],
+            invalid_citations=[],
             citation_check_passed=True,
             refused=True,
             refusal_reason=gate.reason,
@@ -243,6 +256,7 @@ async def execute_grounded_query(
             citation_check_passed=True,
             chunks=serialized_chunks,
             trace=trace,
+            chunk_texts={c.chunk_id: c.content for c in chunks},
         )
 
     # 5. Generate grounded answer outside DB session
@@ -307,6 +321,7 @@ async def execute_grounded_query(
         citation_check_passed=cite_check.citation_check_passed,
         chunks=serialized_chunks,
         trace=trace,
+        chunk_texts={c.chunk_id: c.content for c in chunks},
     )
 
 
@@ -343,7 +358,15 @@ async def stream_grounded_query(
             provider=provider.provider_name,
             model=target_model,
             top_k_chunks=[],
+            embed_ms=0.0,
+            retrieve_ms=0.0,
+            llm_ms=0.0,
             total_ms=total_ms,
+            prompt_tokens=0,
+            completion_tokens=0,
+            estimated_cost_usd=0.0,
+            citations_found=[],
+            invalid_citations=[],
             citation_check_passed=True,
             refused=True,
             refusal_reason=f"prompt_injection_detected:{injection.matched_rule}",
