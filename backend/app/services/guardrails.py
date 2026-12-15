@@ -122,12 +122,22 @@ def build_grounded_prompts(query: str, chunks: list[RankedCandidate]) -> tuple[s
 
 
 def _query_term_overlap_ratio(query: str, chunks: list[RankedCandidate]) -> float:
+    """Return the highest single-chunk query-term overlap among top-3 chunks.
+
+    Measuring per-chunk concentration prevents unrelated generic words scattered across
+    multiple documents (e.g. 'kubernetes', 'threshold', 'timeout') from falsely passing
+    the confidence gate on unanswerable trap queries.
+    """
     q_terms = {t for t in TOKEN_RE.findall(query.lower()) if len(t) >= 3 and t not in STOPWORDS}
     if not q_terms:
         return 1.0
-    evidence_text = " ".join(f"{c.section} {c.content}" for c in chunks[:3]).lower()
-    ev_terms = set(TOKEN_RE.findall(evidence_text))
-    return len(q_terms & ev_terms) / len(q_terms)
+    best = 0.0
+    for chunk in chunks[:3]:
+        chunk_terms = set(TOKEN_RE.findall(f"{chunk.section} {chunk.content}".lower()))
+        ratio = len(q_terms & chunk_terms) / len(q_terms)
+        if ratio > best:
+            best = ratio
+    return best
 
 
 def evaluate_retrieval_confidence(
@@ -153,7 +163,7 @@ def evaluate_retrieval_confidence(
     if provider_name == "offline_deterministic":
         # Calibrated for feature-hashed test vectors (cosine magnitude is lower than neural embeddings)
         if mode == "vector_only":
-            if max_vec < 0.16 or overlap_ratio < 0.25:
+            if max_vec < 0.16 or overlap_ratio < 0.30:
                 return ConfidenceGateResult(
                     should_refuse=True,
                     reason=f"below_vector_threshold (max_vec={max_vec:.3f}, overlap={overlap_ratio:.2f})",
@@ -164,7 +174,7 @@ def evaluate_retrieval_confidence(
                 should_refuse=True,
                 reason=f"below_hybrid_threshold (max_vec={max_vec:.3f}, max_lex={max_lex:.3f})",
             )
-        if overlap_ratio < 0.25:
+        if overlap_ratio < 0.30:
             return ConfidenceGateResult(
                 should_refuse=True,
                 reason=f"insufficient_term_support (overlap={overlap_ratio:.2f})",
