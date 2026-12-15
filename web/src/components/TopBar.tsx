@@ -78,8 +78,8 @@ export function TopBar() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-hairline bg-surface">
-      <div className="mx-auto flex min-h-[52px] max-w-[1440px] flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:gap-3 sm:px-6">
-        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-6">
+      <div className="mx-auto flex min-h-[52px] max-w-[1440px] flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:flex-nowrap sm:gap-3 sm:px-6">
+        <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start sm:gap-6">
           <Link href="/" className="flex shrink-0 items-center gap-2 text-ink no-underline">
             <span className="inline-flex h-6 w-6 items-center justify-center rounded-[2px] border border-signal bg-signal-subtle font-mono text-xs font-semibold text-signal">
               V
@@ -87,7 +87,20 @@ export function TopBar() {
             <span className="text-[15px] font-semibold tracking-tight">VeriRAG</span>
           </Link>
 
-          <nav aria-label="Primary views" className="flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-hairline bg-surface text-ink-secondary transition-colors duration-100 hover:border-hairline-strong hover:text-ink sm:hidden"
+          >
+            {theme === "light" ? (
+              <IconMoon className="h-4 w-4" />
+            ) : (
+              <IconSun className="h-4 w-4" />
+            )}
+          </button>
+
+          <nav aria-label="Primary views" className="hidden items-center gap-1 sm:flex">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active =
@@ -98,7 +111,7 @@ export function TopBar() {
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={[
-                    "inline-flex min-h-[36px] items-center gap-1 rounded-[4px] px-2 py-1.5 text-[13px] font-medium transition-colors duration-100 sm:gap-1.5 sm:px-2.5",
+                    "inline-flex min-h-[36px] items-center gap-1.5 rounded-[4px] px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-100",
                     active
                       ? "bg-signal-subtle text-signal"
                       : "text-ink-secondary hover:bg-surface-subtle hover:text-ink",
@@ -112,7 +125,34 @@ export function TopBar() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <nav
+          aria-label="Mobile views"
+          className="flex w-full items-center gap-1 border-t border-hairline pt-1.5 sm:hidden"
+        >
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active =
+              item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={[
+                  "inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-[4px] px-2 py-1.5 text-[13px] font-medium transition-colors duration-100",
+                  active
+                    ? "bg-signal-subtle text-signal"
+                    : "text-ink-secondary hover:bg-surface-subtle hover:text-ink",
+                ].join(" ")}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="hidden items-center gap-2.5 sm:flex">
           {health ? (
             <div
               className="hidden items-center gap-2 rounded-[2px] border border-hairline bg-canvas px-2.5 py-1 font-mono text-xs tabular-nums text-ink-secondary md:flex"

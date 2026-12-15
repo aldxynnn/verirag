@@ -205,7 +205,7 @@ export function DocumentsClient() {
               <div key={row} className="h-10 w-full animate-pulse rounded-[2px] bg-surface-subtle" />
             ))}
           </div>
-        ) : documents.length === 0 ? (
+        ) : error && documents.length === 0 ? null : documents.length === 0 ? (
           <div className="p-8 text-center">
             <p className="text-[14px] font-medium text-ink">No documents indexed yet</p>
             <p className="mt-1 text-[13px] text-ink-secondary">

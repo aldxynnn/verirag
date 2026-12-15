@@ -35,19 +35,19 @@ test.describe("VeriRAG smoke, CSP & responsive checks", () => {
     await expect(page.getByRole("button", { name: /Run grounded query/i })).toBeVisible();
 
     // Verify theme toggle works cleanly
-    const themeBtn = page.getByRole("button", { name: /Switch to (dark|light) theme/i });
+    const themeBtn = page.locator('button[aria-label*="theme"]:visible');
     await themeBtn.click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await themeBtn.click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
     // 2. Documents (/documents)
-    await page.getByRole("link", { name: "Documents" }).click();
+    await page.getByRole("navigation", { name: "Primary views" }).getByRole("link", { name: "Documents" }).click();
     await expect(page).toHaveURL(/\/documents$/);
     await expect(page.getByRole("heading", { name: /Indexed documents/i })).toBeVisible();
 
     // 3. Evaluations (/evals)
-    await page.getByRole("link", { name: "Evaluations" }).click();
+    await page.getByRole("navigation", { name: "Primary views" }).getByRole("link", { name: "Evaluations" }).click();
     await expect(page).toHaveURL(/\/evals$/);
     await expect(
       page.getByRole("heading", { name: /Baseline \(vector_only\) vs Hybrid RRF/i })
