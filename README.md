@@ -60,6 +60,14 @@ Full methodology, per-category breakdown, and **4 real failure/suboptimal case a
 - **Hybrid RRF, citations, guardrails & Pydantic v2 extraction (`POST /api/query`, `POST /api/extract`):** SSE streaming Q&A comparing `vector_only` vs `hybrid_rrf` (`k=60` + optional exact-code boost), deterministic `[doc_slug:p.X]` citation verification, pre/post-LLM refusal and prompt-injection guards, strict Pydantic v2 JSON extraction with bounded self-correction retries, and automatic `gemini-3.8-flash` → `gemini-3.5-flash-lite` fallback on `503`/timeout.
 - **Per-request Trace Inspector (`GET /api/traces`):** persists every request's top-K chunk scores (`vector`, `lexical`, `rrf`), stage latencies (`embed_ms`, `retrieve_ms`, `llm_ms`), token usage, USD cost, and guardrail outcomes in PostgreSQL.
 
+```mermaid
+flowchart LR
+    U["Next.js Workbench<br/>Ask · Documents · /evals"] -->|"HTTPS / SSE"| API["FastAPI Backend<br/>Guardrails · RRF · Pydantic v2"]
+    API -->|"HNSW + GIN tsvector"| PG[("PostgreSQL 18 + pgvector")]
+    API -->|"x-goog-api-key"| GEM["Google Gemini<br/>3.8-flash / 3.5-flash-lite / embedding-2"]
+    API -->|"query_traces & eval_runs"| PG
+```
+
 ---
 
 ## Problems I ran into
@@ -104,7 +112,12 @@ GitHub Actions runs on every push against a live `pgvector/pgvector:pg17` servic
 chmod +x scripts/dev.sh && ./scripts/dev.sh
 ```
 
-Copy [`.env.example`](.env.example) to `.env` and set `GEMINI_API_KEY` for live Gemini inference (leave empty only for offline unit/CI tests). Run `python -m evals.run_eval` to reproduce the 30-case benchmark.
+```bash
+# Run reproducible 30-case evaluation (requires GEMINI_API_KEY + PostgreSQL/pgvector)
+python -m evals.run_eval --model-tier lite --output evals/results/latest_benchmark.json
+```
+
+Copy [`.env.example`](.env.example) to `.env` and set `GEMINI_API_KEY` for live Gemini inference (leave empty only for offline unit/CI tests). All runtime variables are documented in [`.env.example`](.env.example).
 
 ---
 
