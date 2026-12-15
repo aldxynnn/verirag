@@ -1,0 +1,319 @@
+"""Live Google Gemini REST API provider (async httpx, header auth, Matryoshka L2 normalization)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import math
+from collections.abc import AsyncIterator
+from typing import Any, Literal
+
+import httpx
+
+from app.config import Settings
+from app.providers.base import (
+    EmbeddingResult,
+    GenerationResult,
+    StreamEvent,
+    TaskType,
+    estimate_tokens,
+)
+
+logger = logging.getLogger(__name__)
+
+RETRYABLE_STATUS_CODES: frozenset[int] = frozenset({429, 500, 502, 503, 504})
+
+
+def _l2_normalize(vector: list[float]) -> list[float]:
+    norm = math.sqrt(sum(v * v for v in vector))
+    if norm <= 1e-12:
+        return vector
+    return [v / norm for v in vector]
+
+
+class GeminiProviderError(RuntimeError):
+    """Raised when the Gemini API fails after bounded retries."""
+
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class GeminiProvider:
+    """Async REST provider targeting active Gemini 3.x models & gemini-embedding-2."""
+
+    def __init__(self, settings: Settings) -> None:
+        if not settings.gemini_api_key.strip():
+            raise ValueError("GeminiProvider requires a non-empty GEMINI_API_KEY.")
+        self._api_key = settings.gemini_api_key.strip()
+        self._base_url = settings.gemini_api_base_url.rstrip("/")
+        self._default_model = settings.gemini_model
+        self._lite_model = settings.gemini_lite_model
+        self._embedding_model = settings.gemini_embedding_model
+        self._embedding_dimension = settings.embedding_dimension
+        self._client = httpx.AsyncClient(
+            timeout=httpx.Timeout(settings.gemini_timeout_seconds, connect=10.0),
+            headers={
+                "x-goog-api-key": self._api_key,
+                "Content-Type": "application/json",
+            },
+        )
+
+    @property
+    def provider_name(self) -> Literal["gemini", "offline_deterministic"]:
+        return "gemini"
+
+    @property
+    def default_model(self) -> str:
+        return self._default_model
+
+    @property
+    def lite_model(self) -> str:
+        return self._lite_model
+
+    @property
+    def embedding_model(self) -> str:
+        return self._embedding_model
+
+    @property
+    def embedding_dimension(self) -> int:
+        return self._embedding_dimension
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    async def _post_with_retry(self, url: str, payload: dict[str, Any]) -> dict[str, Any]:
+        last_error: Exception | None = None
+        for attempt in range(1, 4):
+            try:
+                response = await self._client.post(url, json=payload)
+                if response.status_code in RETRYABLE_STATUS_CODES and attempt < 3:
+                    delay = 0.6 * (2 ** (attempt - 1))
+                    logger.warning(
+                        "Gemini transient HTTP error, retrying",
+                        extra={
+                            "extra_fields": {"status": response.status_code, "attempt": attempt}
+                        },
+                    )
+                    await asyncio.sleep(delay)
+                    continue
+                if response.status_code >= 400:
+                    detail = response.text[:300]
+                    raise GeminiProviderError(
+                        f"Gemini API request failed with HTTP {response.status_code}: {detail}",
+                        status_code=response.status_code,
+                    )
+                data: dict[str, Any] = response.json()
+                return data
+            except httpx.HTTPError as exc:
+                last_error = exc
+                if attempt < 3:
+                    await asyncio.sleep(0.5 * attempt)
+                    continue
+                raise GeminiProviderError(
+                    f"Gemini transport error: {exc.__class__.__name__}"
+                ) from exc
+        raise GeminiProviderError(f"Gemini API failed after retries: {last_error}")
+
+    async def embed_texts(
+        self,
+        texts: list[str],
+        *,
+        task_type: TaskType = "RETRIEVAL_DOCUMENT",
+    ) -> EmbeddingResult:
+        if not texts:
+            return EmbeddingResult(
+                vectors=[],
+                total_tokens=0,
+                model=self._embedding_model,
+                provider=self.provider_name,
+            )
+
+        vectors: list[list[float]] = []
+        total_tokens = sum(estimate_tokens(t) for t in texts)
+        batch_size = 50
+
+        for start in range(0, len(texts), batch_size):
+            batch = texts[start : start + batch_size]
+            if len(batch) == 1:
+                url = f"{self._base_url}/models/{self._embedding_model}:embedContent"
+                payload: dict[str, Any] = {
+                    "model": f"models/{self._embedding_model}",
+                    "content": {"parts": [{"text": batch[0]}]},
+                    "taskType": task_type,
+                    "outputDimensionality": self._embedding_dimension,
+                }
+                data = await self._post_with_retry(url, payload)
+                raw_vec = data.get("embedding", {}).get("values", [])
+                if len(raw_vec) != self._embedding_dimension:
+                    raise GeminiProviderError(
+                        f"PGV-204: expected {self._embedding_dimension} dims, got {len(raw_vec)}"
+                    )
+                vectors.append(_l2_normalize([float(x) for x in raw_vec]))
+            else:
+                url = f"{self._base_url}/models/{self._embedding_model}:batchEmbedContents"
+                requests_payload = [
+                    {
+                        "model": f"models/{self._embedding_model}",
+                        "content": {"parts": [{"text": item}]},
+                        "taskType": task_type,
+                        "outputDimensionality": self._embedding_dimension,
+                    }
+                    for item in batch
+                ]
+                data = await self._post_with_retry(url, {"requests": requests_payload})
+                embeddings = data.get("embeddings", [])
+                if len(embeddings) != len(batch):
+                    raise GeminiProviderError(
+                        f"Batch embedding count mismatch: expected {len(batch)}, got {len(embeddings)}"
+                    )
+                for emb in embeddings:
+                    raw_vec = emb.get("values", [])
+                    if len(raw_vec) != self._embedding_dimension:
+                        raise GeminiProviderError(
+                            f"PGV-204: expected {self._embedding_dimension} dims, got {len(raw_vec)}"
+                        )
+                    vectors.append(_l2_normalize([float(x) for x in raw_vec]))
+
+        return EmbeddingResult(
+            vectors=vectors,
+            total_tokens=total_tokens,
+            model=self._embedding_model,
+            provider=self.provider_name,
+        )
+
+    def _build_generate_payload(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float,
+        json_mode: bool = False,
+    ) -> dict[str, Any]:
+        generation_config: dict[str, Any] = {
+            "temperature": temperature,
+            "maxOutputTokens": 1400,
+        }
+        if json_mode:
+            generation_config["responseMimeType"] = "application/json"
+        return {
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": generation_config,
+        }
+
+    @staticmethod
+    def _extract_candidate_text(payload: dict[str, Any]) -> str:
+        candidates = payload.get("candidates", [])
+        if not candidates:
+            return ""
+        parts = candidates[0].get("content", {}).get("parts", [])
+        return "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict))
+
+    @staticmethod
+    def _extract_usage(payload: dict[str, Any]) -> tuple[int, int]:
+        usage = payload.get("usageMetadata", {})
+        prompt_tokens = int(usage.get("promptTokenCount", 0) or 0)
+        completion_tokens = int(usage.get("candidatesTokenCount", 0) or 0)
+        return prompt_tokens, completion_tokens
+
+    async def generate_text(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        model: str | None = None,
+        temperature: float = 0.1,
+        json_mode: bool = False,
+    ) -> GenerationResult:
+        target_model = model or self._default_model
+        url = f"{self._base_url}/models/{target_model}:generateContent"
+        payload = self._build_generate_payload(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            temperature=temperature,
+            json_mode=json_mode,
+        )
+        data = await self._post_with_retry(url, payload)
+        text = self._extract_candidate_text(data).strip()
+        prompt_tokens, completion_tokens = self._extract_usage(data)
+        if prompt_tokens == 0:
+            prompt_tokens = estimate_tokens(system_prompt + user_prompt)
+        if completion_tokens == 0:
+            completion_tokens = estimate_tokens(text)
+        return GenerationResult(
+            text=text,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            model=target_model,
+            provider=self.provider_name,
+        )
+
+    async def stream_generate_text(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        model: str | None = None,
+        temperature: float = 0.1,
+    ) -> AsyncIterator[StreamEvent]:
+        target_model = model or self._default_model
+        url = f"{self._base_url}/models/{target_model}:streamGenerateContent?alt=sse"
+        payload = self._build_generate_payload(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            temperature=temperature,
+            json_mode=False,
+        )
+
+        prompt_tokens = 0
+        completion_tokens = 0
+        accumulated = []
+
+        try:
+            async with self._client.stream("POST", url, json=payload) as response:
+                if response.status_code >= 400:
+                    body = (await response.aread()).decode("utf-8", errors="replace")[:300]
+                    raise GeminiProviderError(
+                        f"Gemini stream failed with HTTP {response.status_code}: {body}",
+                        status_code=response.status_code,
+                    )
+                async for line in response.aiter_lines():
+                    if not line or not line.startswith("data:"):
+                        continue
+                    raw_json = line[5:].strip()
+                    if not raw_json or raw_json == "[DONE]":
+                        continue
+                    try:
+                        chunk = json.loads(raw_json)
+                    except json.JSONDecodeError:
+                        continue
+                    p_tok, c_tok = self._extract_usage(chunk)
+                    if p_tok > 0:
+                        prompt_tokens = p_tok
+                    if c_tok > 0:
+                        completion_tokens = c_tok
+                    delta = self._extract_candidate_text(chunk)
+                    if delta:
+                        accumulated.append(delta)
+                        yield StreamEvent(
+                            delta=delta,
+                            done=False,
+                            model=target_model,
+                            provider=self.provider_name,
+                        )
+        except httpx.HTTPError as exc:
+            raise GeminiProviderError(
+                f"Gemini streaming transport error: {exc.__class__.__name__}"
+            ) from exc
+
+        full_text = "".join(accumulated)
+        yield StreamEvent(
+            delta="",
+            done=True,
+            prompt_tokens=prompt_tokens or estimate_tokens(system_prompt + user_prompt),
+            completion_tokens=completion_tokens or estimate_tokens(full_text),
+            model=target_model,
+            provider=self.provider_name,
+        )
