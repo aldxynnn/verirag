@@ -1,0 +1,116 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Length 1365 >>
+stream
+BT
+/F1 10 Tf
+50 760 Td
+15 TL
+(Production Deployment & SLO Readiness Checklist \(REL-CHK-2026-06\)) Tj
+T* (Document ID: REL-CHK-2026-06 | Effective: 2026-10-01 | Owner: Release Engineering) Tj
+T* () Tj
+T* (1. Pre-Deploy Container & Runtime Verification) Tj
+T* (- Backend Docker images MUST run as a non-root UNIX user \(uid 10001, appuser\).) Tj
+T* (- OpenAPI interactive docs \(/docs, /redoc\) MUST default to disabled \(OPENAPI_ENABLED=false\).) Tj
+T* (- Database migrations via Alembic MUST complete cleanly before serving HTTP traffic.) Tj
+T* (- Startup configuration checks MUST validate EMBEDDING_DIMENSION=768 and fail fast) Tj
+T* (  if PROVIDER_MODE=gemini is set without a valid GEMINI_API_KEY.) Tj
+T* () Tj
+T* (2. Health Probes and Readiness Contract \(GET /api/health\)) Tj
+T* (- Liveness & readiness probe endpoint is GET /api/health \(HTTP 200 when healthy, 503 degraded\).) Tj
+T* (- Response payload MUST verify: \(a\) PostgreSQL SELECT 1 latency in milliseconds,) Tj
+T* (  \(b\) pgvector extension presence and version in pg_extension,) Tj
+T* (  \(c\) indexed document count and chunk count, and \(d\) active LLM/embedding provider mode.) Tj
+T* (- Deployment orchestrators \(Railway / Kubernetes / Docker\) poll /api/health every 15 seconds) Tj
+T* (  with a 5-second request timeout and mark the instance unhealthy after 3 consecutive failures.) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 1340 >>
+stream
+BT
+/F1 10 Tf
+50 760 Td
+15 TL
+(Production Deployment & SLO Readiness Checklist \(REL-CHK-2026-06\) - Page 2) Tj
+T* () Tj
+T* (3. Rate Limit Quotas and Abuse Protection Tiers) Tj
+T* (- Every public demo or production API deployment enforces per-IP sliding-window rate limits) Tj
+T* (  backed by a bounded LRU store \(maximum 10,000 tracked IP buckets\).) Tj
+T* (- Tier RL-TIER-A \(Standard Query & Extraction Endpoints: /api/query, /api/extract\):) Tj
+T* (  60 requests per minute per client IP, burst allowance of 10 requests per 10 seconds.) Tj
+T* (  Exceeding RL-TIER-A returns HTTP 429 with error code ERR_RATE_4291 and Retry-After header.) Tj
+T* (- Tier RL-TIER-B \(Document Mutation Endpoints: POST /api/documents, DELETE /api/documents\):) Tj
+T* (  12 requests per minute per client IP to protect embedding API quotas and disk I/O.) Tj
+T* (- Tier RL-TIER-C \(Read-only Metadata & Health: /api/health, /api/traces, /api/evals\):) Tj
+T* (  180 requests per minute per client IP.) Tj
+T* () Tj
+T* (4. Streaming SSE Delivery Standards) Tj
+T* (- POST /api/query supports Server-Sent Events \(text/event-stream\) with headers:) Tj
+T* (  Cache-Control: no-cache and X-Accel-Buffering: no \(prevents proxy buffering on Railway/Nginx\).) Tj
+T* (- Stream emits ordered event types: retrieval -> token \(0..N\) -> citations -> trace -> done.) Tj
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Length 1170 >>
+stream
+BT
+/F1 10 Tf
+50 760 Td
+15 TL
+(Production Deployment & SLO Readiness Checklist \(REL-CHK-2026-06\) - Page 3) Tj
+T* () Tj
+T* (5. Automated Rollback Triggers and Canary Windows) Tj
+T* (- Every production release observes a mandatory 30-minute canary verification window.) Tj
+T* (- Automatic rollback MUST be triggered immediately if ANY of the following occur:) Tj
+T* (  \(a\) HTTP 5xx error rate exceeds 1.5% over any rolling 5-minute window,) Tj
+T* (  \(b\) End-to-end p95 query latency exceeds 3,200 ms for 10 consecutive minutes,) Tj
+T* (  \(c\) Citation Grounding Rate drops below 0.90 on post-deploy canary probes, or) Tj
+T* (  \(d\) Any SEV-1 security alert or unexpected prompt-injection bypass occurs.) Tj
+T* () Tj
+T* (6. Post-Deploy Smoke Verification) Tj
+T* (- Run Playwright zero-console-error and zero-CSP-violation check against the live frontend URL.) Tj
+T* (- Verify GET /api/health returns status=ok, pgvector_enabled=true, and documents_count >= 6.) Tj
+T* (- Confirm one live hybrid_rrf query returns valid [doc:p.X] citations and persists a trace row.) Tj
+T* (- Archive the release tag \(e.g., v1.0.0\) only after GitHub Actions CI passes on main.) Tj
+ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 8 0 R >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000133 00000 n 
+0000000203 00000 n 
+0000001620 00000 n 
+0000001746 00000 n 
+0000003138 00000 n 
+0000003264 00000 n 
+0000004486 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+4612
+%%EOF
