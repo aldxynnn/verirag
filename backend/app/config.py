@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     embedding_dimension: int = Field(default=768, ge=128, le=2000)
     provider_mode: Literal["auto", "gemini", "offline_test"] = Field(default="auto")
     gemini_api_base_url: str = Field(default="https://generativelanguage.googleapis.com/v1beta")
+    gemini_primary_timeout_seconds: float = Field(default=18.0, ge=5.0, le=90.0)
     gemini_timeout_seconds: float = Field(default=45.0, ge=5.0, le=180.0)
 
     # Retrieval & Guardrail thresholds

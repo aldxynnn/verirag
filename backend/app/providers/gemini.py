@@ -52,6 +52,7 @@ class GeminiProvider:
         self._lite_model = settings.gemini_lite_model
         self._embedding_model = settings.gemini_embedding_model
         self._embedding_dimension = settings.embedding_dimension
+        self._primary_timeout_seconds = settings.gemini_primary_timeout_seconds
         self._client = httpx.AsyncClient(
             timeout=httpx.Timeout(settings.gemini_timeout_seconds, connect=10.0),
             headers={
@@ -83,12 +84,27 @@ class GeminiProvider:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def _post_with_retry(self, url: str, payload: dict[str, Any]) -> dict[str, Any]:
+    async def _post_with_retry(
+        self,
+        url: str,
+        payload: dict[str, Any],
+        *,
+        max_attempts: int = 3,
+        timeout_seconds: float | None = None,
+    ) -> dict[str, Any]:
         last_error: Exception | None = None
-        for attempt in range(1, 4):
+        req_timeout = (
+            httpx.Timeout(timeout_seconds, connect=min(10.0, timeout_seconds))
+            if timeout_seconds is not None
+            else None
+        )
+        for attempt in range(1, max_attempts + 1):
             try:
-                response = await self._client.post(url, json=payload)
-                if response.status_code in RETRYABLE_STATUS_CODES and attempt < 3:
+                if req_timeout is not None:
+                    response = await self._client.post(url, json=payload, timeout=req_timeout)
+                else:
+                    response = await self._client.post(url, json=payload)
+                if response.status_code in RETRYABLE_STATUS_CODES and attempt < max_attempts:
                     delay = 0.6 * (2 ** (attempt - 1))
                     logger.warning(
                         "Gemini transient HTTP error, retrying",
@@ -108,7 +124,7 @@ class GeminiProvider:
                 return data
             except httpx.HTTPError as exc:
                 last_error = exc
-                if attempt < 3:
+                if attempt < max_attempts:
                     await asyncio.sleep(0.5 * attempt)
                     continue
                 raise GeminiProviderError(
@@ -242,8 +258,15 @@ class GeminiProvider:
         last_exc: GeminiProviderError | None = None
         for idx, target_model in enumerate(candidate_models):
             url = f"{self._base_url}/models/{target_model}:generateContent"
+            has_fallback = idx + 1 < len(candidate_models)
             try:
-                data = await self._post_with_retry(url, payload)
+                # Fail fast on primary when a lite fallback exists (avoids 3x45s hang on congestion)
+                data = await self._post_with_retry(
+                    url,
+                    payload,
+                    max_attempts=1 if has_fallback else 3,
+                    timeout_seconds=self._primary_timeout_seconds if has_fallback else None,
+                )
                 text = self._extract_candidate_text(data).strip()
                 prompt_tokens, completion_tokens = self._extract_usage(data)
                 if prompt_tokens == 0:
@@ -299,12 +322,23 @@ class GeminiProvider:
 
         for idx, target_model in enumerate(candidate_models):
             url = f"{self._base_url}/models/{target_model}:streamGenerateContent?alt=sse"
+            has_fallback = idx + 1 < len(candidate_models)
+            stream_timeout = (
+                httpx.Timeout(
+                    self._primary_timeout_seconds, connect=min(10.0, self._primary_timeout_seconds)
+                )
+                if has_fallback
+                else None
+            )
             prompt_tokens = 0
             completion_tokens = 0
             accumulated: list[str] = []
 
             try:
-                async with self._client.stream("POST", url, json=payload) as response:
+                stream_kwargs: dict[str, Any] = {"json": payload}
+                if stream_timeout is not None:
+                    stream_kwargs["timeout"] = stream_timeout
+                async with self._client.stream("POST", url, **stream_kwargs) as response:
                     if response.status_code >= 400:
                         body = (await response.aread()).decode("utf-8", errors="replace")[:300]
                         if response.status_code in RETRYABLE_STATUS_CODES and idx + 1 < len(
@@ -350,7 +384,7 @@ class GeminiProvider:
                                 provider=self.provider_name,
                             )
             except httpx.HTTPError as exc:
-                if idx + 1 < len(candidate_models):
+                if has_fallback and not accumulated:
                     logger.warning(
                         "Primary Gemini stream transport error; falling back to lite tier",
                         extra={
