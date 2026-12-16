@@ -108,18 +108,22 @@ export function fetchLatestEval(): Promise<EvalLatestResponse> {
   return fetchJson<EvalLatestResponse>("/api/evals/latest");
 }
 
-export function runStructuredExtraction(params: {
-  query: string;
-  schema_name: ExtractSchemaName;
-  retrieval_mode: RetrievalMode;
-  top_k: number;
-  rerank: boolean;
-  model_tier: ModelTier;
-}): Promise<ExtractResponse> {
+export function runStructuredExtraction(
+  params: {
+    query: string;
+    schema_name: ExtractSchemaName;
+    retrieval_mode: RetrievalMode;
+    top_k: number;
+    rerank: boolean;
+    model_tier: ModelTier;
+  },
+  signal?: AbortSignal
+): Promise<ExtractResponse> {
   return fetchJson<ExtractResponse>("/api/extract", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
+    signal,
   });
 }
 

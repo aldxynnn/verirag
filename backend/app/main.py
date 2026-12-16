@@ -72,7 +72,7 @@ def create_app(
 
     app = FastAPI(
         title="VeriRAG API",
-        version="1.0.1",
+        version="1.0.2",
         docs_url=docs_url,
         redoc_url=redoc_url,
         openapi_url=openapi_url,

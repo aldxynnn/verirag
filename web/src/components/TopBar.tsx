@@ -78,20 +78,28 @@ export function TopBar() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-hairline bg-surface">
-      <div className="mx-auto flex min-h-[52px] max-w-[1440px] flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:flex-nowrap sm:gap-3 sm:px-6">
+      <div className="mx-auto flex min-h-[54px] max-w-[1440px] flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:flex-nowrap sm:gap-3 sm:px-6">
         <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start sm:gap-6">
-          <Link href="/" className="flex shrink-0 items-center gap-2 text-ink no-underline">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded-[2px] border border-signal bg-signal-subtle font-mono text-xs font-semibold text-signal">
+          <Link
+            href="/"
+            className="group flex shrink-0 items-center gap-2.5 text-ink no-underline"
+          >
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-[2px] border border-signal bg-signal-subtle font-mono text-xs font-semibold text-signal transition-colors duration-100 group-hover:bg-signal group-hover:text-signal-fg">
               V
             </span>
-            <span className="text-[15px] font-semibold tracking-tight">VeriRAG</span>
+            <div className="flex items-baseline gap-2">
+              <span className="text-[15px] font-semibold tracking-tight text-ink">VeriRAG</span>
+              <span className="hidden font-mono text-xs tracking-wider text-ink-secondary lg:inline">
+                RAG · Eval
+              </span>
+            </div>
           </Link>
 
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-hairline bg-surface text-ink-secondary transition-colors duration-100 hover:border-hairline-strong hover:text-ink sm:hidden"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-hairline bg-surface text-ink-secondary transition-colors duration-100 hover:border-hairline-strong hover:text-ink active:translate-y-px sm:hidden"
           >
             {theme === "light" ? (
               <IconMoon className="h-4 w-4" />
@@ -111,7 +119,7 @@ export function TopBar() {
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={[
-                    "inline-flex min-h-[36px] items-center gap-1.5 rounded-[4px] px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-100",
+                    "relative inline-flex min-h-[36px] items-center gap-1.5 rounded-[4px] px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-100",
                     active
                       ? "bg-signal-subtle text-signal"
                       : "text-ink-secondary hover:bg-surface-subtle hover:text-ink",
@@ -119,6 +127,12 @@ export function TopBar() {
                 >
                   <Icon className="h-4 w-4 shrink-0" />
                   <span>{item.label}</span>
+                  {active ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-2 -bottom-[9px] h-[2px] bg-signal"
+                    />
+                  ) : null}
                 </Link>
               );
             })}
@@ -139,7 +153,7 @@ export function TopBar() {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={[
-                  "inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-[4px] px-2 py-1.5 text-[13px] font-medium transition-colors duration-100",
+                  "inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[4px] px-2 py-1.5 text-[13px] font-medium transition-colors duration-100",
                   active
                     ? "bg-signal-subtle text-signal"
                     : "text-ink-secondary hover:bg-surface-subtle hover:text-ink",
@@ -156,7 +170,7 @@ export function TopBar() {
           {health ? (
             <div
               className="hidden items-center gap-2 rounded-[2px] border border-hairline bg-canvas px-2.5 py-1 font-mono text-xs tabular-nums text-ink-secondary md:flex"
-              title={`PostgreSQL ${health.postgres_latency_ms}ms · pgvector ${health.pgvector_version ?? "n/a"} · ${health.documents_count} docs / ${health.chunks_count} chunks`}
+              title={`PostgreSQL ${health.postgres_latency_ms}ms · pgvector ${health.pgvector_version ?? "n/a"} · ${health.documents_count} docs / ${health.chunks_count} chunks · fallback ${health.lite_model}`}
             >
               <span
                 className={[
@@ -170,7 +184,9 @@ export function TopBar() {
               <span className="text-hairline-strong">|</span>
               <span
                 className={
-                  health.provider === "gemini" ? "font-medium text-signal" : "font-medium text-warn"
+                  health.provider === "gemini"
+                    ? "font-medium text-signal"
+                    : "font-medium text-warn"
                 }
               >
                 {health.provider === "gemini" ? health.llm_model : "offline-test"}
@@ -182,14 +198,14 @@ export function TopBar() {
               <span>API offline</span>
             </div>
           ) : (
-            <div className="hidden h-6 w-48 animate-pulse rounded-[2px] bg-surface-subtle md:block" />
+            <div className="hidden h-7 w-52 animate-pulse rounded-[2px] bg-surface-subtle md:block" />
           )}
 
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-hairline bg-surface text-ink-secondary transition-colors duration-100 hover:border-hairline-strong hover:text-ink"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-hairline bg-surface text-ink-secondary transition-colors duration-100 hover:border-hairline-strong hover:text-ink active:translate-y-px"
           >
             {theme === "light" ? (
               <IconMoon className="h-4 w-4" />

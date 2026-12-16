@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, deleteDocument, fetchDocuments, uploadDocument } from "@/lib/api";
 import { formatBytes, formatShortHash } from "@/lib/format";
 import type { DocumentItem } from "@/lib/types";
-import { IconShield, IconTrash, IconUpload } from "./Icons";
+import { IconSearch, IconShield, IconTrash, IconUpload } from "./Icons";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
@@ -15,8 +15,11 @@ export function DocumentsClient() {
   const [error, setError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [uploading, setUploading] = useState<boolean>(false);
+  const [isDragging, setIsDragging] = useState<boolean>(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [filterScope, setFilterScope] = useState<"all" | "seed" | "custom">("all");
+  const [searchTerm, setSearchTerm] = useState<string>("");
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -123,30 +126,115 @@ export function DocumentsClient() {
     }
   };
 
+  const filteredDocs = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return documents.filter((doc) => {
+      if (filterScope === "seed" && !doc.is_builtin) return false;
+      if (filterScope === "custom" && doc.is_builtin) return false;
+      if (!q) return true;
+      return (
+        doc.title.toLowerCase().includes(q) ||
+        doc.doc_slug.toLowerCase().includes(q) ||
+        doc.filename.toLowerCase().includes(q)
+      );
+    });
+  }, [documents, filterScope, searchTerm]);
+
+  const seedCount = useMemo(() => documents.filter((d) => d.is_builtin).length, [documents]);
+  const customCount = documents.length - seedCount;
+
+  const renderActionControl = (doc: DocumentItem) => {
+    if (doc.is_builtin) {
+      return (
+        <span
+          title="Built-in seed corpus documents are read-only and cannot be deleted."
+          className="inline-flex items-center gap-1 whitespace-nowrap rounded-[2px] border border-hairline bg-surface-subtle px-2 py-1 font-mono text-xs text-ink-secondary"
+        >
+          <IconShield className="h-3.5 w-3.5 shrink-0" />
+          <span>Protected seed</span>
+        </span>
+      );
+    }
+
+    if (confirmDeleteId === doc.id) {
+      return (
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={deletingId === doc.id}
+            onClick={() => handleDelete(doc)}
+            className="rounded-[2px] border border-err bg-err px-2.5 py-1 font-mono text-xs text-white transition-colors duration-100 hover:opacity-90"
+          >
+            {deletingId === doc.id ? "Deleting..." : "Confirm"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirmDeleteId(null)}
+            className="rounded-[2px] border border-hairline bg-surface px-2.5 py-1 font-mono text-xs text-ink-secondary hover:border-hairline-strong hover:text-ink"
+          >
+            Cancel
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={() => setConfirmDeleteId(doc.id)}
+        aria-label={`Delete ${doc.title}`}
+        className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-transparent text-ink-secondary transition-colors duration-100 hover:border-err/40 hover:bg-err-subtle hover:text-err"
+      >
+        <IconTrash className="h-4 w-4" />
+      </button>
+    );
+  };
+
   return (
-    <div className="mx-auto max-w-[1180px] space-y-6 px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-[1200px] space-y-6 px-4 py-6 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-hairline pb-4">
         <div>
           <p className="instrument-label">Corpus ingestion &amp; index inventory</p>
-          <h1 className="mt-1 text-[20px] font-semibold tracking-tight text-ink">
+          <h1 className="mt-1 text-[21px] font-semibold tracking-tight text-ink">
             Indexed documents
           </h1>
         </div>
-        <div className="flex items-center gap-4 font-mono text-[12px] tabular-nums text-ink-secondary">
-          <span>{documents.length} documents</span>
-          <span>·</span>
-          <span>{totalChunks} chunks (HNSW + GIN)</span>
+        <div className="flex flex-wrap items-center gap-3 font-mono text-[12px] tabular-nums text-ink-secondary">
+          <span className="rounded-[2px] border border-hairline bg-surface px-2 py-0.5 text-ink">
+            {documents.length} documents
+          </span>
+          <span className="rounded-[2px] border border-hairline bg-surface px-2 py-0.5">
+            {totalChunks} chunks (HNSW + GIN)
+          </span>
         </div>
       </div>
 
-      {/* Upload strip */}
+      {/* Drag & drop ingestion bay */}
       <section
         aria-label="Upload PDF or Markdown document"
-        className="flex flex-wrap items-center justify-between gap-4 rounded-[4px] border border-hairline bg-surface p-4"
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!isDragging) setIsDragging(true);
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDragging(false);
+          const dropped = e.dataTransfer.files?.[0];
+          void handleFile(dropped);
+        }}
+        className={[
+          "flex flex-wrap items-center justify-between gap-4 rounded-[4px] border border-dashed p-4 transition-colors duration-100",
+          isDragging
+            ? "border-signal bg-signal-subtle"
+            : "border-hairline-strong bg-surface hover:border-signal/60",
+        ].join(" ")}
       >
         <div className="space-y-1">
           <p className="text-[14px] font-medium text-ink">
-            Ingest PDF or Markdown (max 10 MB)
+            {isDragging
+              ? "Drop PDF or Markdown file to index"
+              : "Drop or upload PDF / Markdown (max 10 MB)"}
           </p>
           <p className="text-[13px] text-ink-secondary">
             Enforces strict magic-byte validation, structure-aware chunking (380-token target,
@@ -160,12 +248,12 @@ export function DocumentsClient() {
             id="document-upload-input"
             type="file"
             accept=".pdf,.md,.markdown"
-            onChange={(e) => handleFile(e.target.files?.[0])}
+            onChange={(e) => void handleFile(e.target.files?.[0])}
             className="sr-only"
           />
           <label
             htmlFor="document-upload-input"
-            className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 rounded-[4px] bg-signal px-4 py-1.5 text-[13px] font-medium text-signal-fg transition-colors duration-100 hover:bg-signal-hover"
+            className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-[4px] bg-signal px-4 py-1.5 text-[13px] font-medium text-signal-fg transition-colors duration-100 hover:bg-signal-hover active:translate-y-px"
           >
             <IconUpload className="h-4 w-4" />
             <span>{uploading ? "Indexing chunks..." : "Upload document"}</span>
@@ -198,12 +286,60 @@ export function DocumentsClient() {
         </div>
       ) : null}
 
-      {/* Inventory table */}
-      <section className="overflow-hidden rounded-[4px] border border-hairline bg-surface">
+      {/* Inventory filter bar + responsive list */}
+      <section className="panel-surface overflow-hidden">
+        {!loading && documents.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-4 py-3">
+            <div
+              role="group"
+              aria-label="Filter documents by origin"
+              className="inline-flex rounded-[4px] border border-hairline bg-surface-subtle p-0.5 font-mono text-xs"
+            >
+              {(
+                [
+                  { id: "all", label: `All (${documents.length})` },
+                  { id: "seed", label: `Seed (${seedCount})` },
+                  { id: "custom", label: `Uploaded (${customCount})` },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={filterScope === opt.id}
+                  onClick={() => setFilterScope(opt.id)}
+                  className={[
+                    "rounded-[2px] px-2.5 py-1 transition-colors duration-100",
+                    filterScope === opt.id
+                      ? "bg-surface font-medium text-signal"
+                      : "text-ink-secondary hover:text-ink",
+                  ].join(" ")}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <IconSearch className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-secondary" />
+              <input
+                type="search"
+                aria-label="Filter indexed documents"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search title, slug, filename..."
+                className="w-full rounded-[4px] border border-hairline bg-canvas py-1.5 pr-3 pl-8 text-[13px] text-ink placeholder:text-ink-secondary/70 focus:border-signal"
+              />
+            </div>
+          </div>
+        ) : null}
+
         {loading ? (
           <div className="space-y-2 p-4" aria-busy="true" aria-label="Loading documents">
             {[0, 1, 2, 3, 4].map((row) => (
-              <div key={row} className="h-10 w-full animate-pulse rounded-[2px] bg-surface-subtle" />
+              <div
+                key={row}
+                className="h-12 w-full animate-pulse rounded-[2px] bg-surface-subtle"
+              />
             ))}
           </div>
         ) : error && documents.length === 0 ? null : documents.length === 0 ? (
@@ -214,95 +350,123 @@ export function DocumentsClient() {
               PostgreSQL full-text index.
             </p>
           </div>
+        ) : filteredDocs.length === 0 ? (
+          <div className="space-y-2 p-8 text-center">
+            <p className="text-[13px] text-ink-secondary">
+              No indexed documents match the active filter.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setFilterScope("all");
+                setSearchTerm("");
+              }}
+              className="rounded-[2px] border border-hairline bg-canvas px-3 py-1 font-mono text-xs text-ink hover:border-hairline-strong"
+            >
+              Reset filters
+            </button>
+          </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-[13px]">
-              <thead>
-                <tr className="border-b border-hairline bg-surface-subtle">
-                  <th className="px-4 py-2.5 instrument-label">Document &amp; slug</th>
-                  <th className="px-3 py-2.5 instrument-label">Type</th>
-                  <th className="px-3 py-2.5 text-right instrument-label">Pages</th>
-                  <th className="px-3 py-2.5 text-right instrument-label">Chunks</th>
-                  <th className="px-3 py-2.5 text-right instrument-label">Size</th>
-                  <th className="px-3 py-2.5 instrument-label">SHA-256 / model</th>
-                  <th className="px-4 py-2.5 text-right instrument-label">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-hairline">
-                {documents.map((doc) => (
-                  <tr key={doc.id} className="hover:bg-canvas/70">
-                    <td className="px-4 py-3 align-top">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-ink break-words">{doc.title}</span>
-                        {doc.is_builtin ? (
-                          <span className="rounded-[2px] border border-hairline bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-ink-secondary">
-                            seed corpus
-                          </span>
-                        ) : null}
-                      </div>
+          <>
+            {/* Mobile stacked cards (< md) — guarantees Protected seed / actions stay visible at 375px */}
+            <ul className="divide-y divide-hairline md:hidden">
+              {filteredDocs.map((doc) => (
+                <li key={doc.id} className="space-y-2.5 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[14px] font-medium text-ink break-words">{doc.title}</p>
                       <p className="mt-0.5 font-mono text-xs text-ink-secondary break-all">
                         {doc.doc_slug} · {doc.filename}
                       </p>
-                    </td>
-                    <td className="px-3 py-3 align-top font-mono text-xs uppercase tracking-wider text-ink-secondary">
-                      {doc.source_type}
-                    </td>
-                    <td className="px-3 py-3 align-top text-right font-mono tabular-nums text-ink">
-                      {doc.page_count}
-                    </td>
-                    <td className="px-3 py-3 align-top text-right font-mono tabular-nums text-ink">
-                      {doc.chunk_count}
-                    </td>
-                    <td className="px-3 py-3 align-top text-right font-mono tabular-nums text-ink-secondary">
-                      {formatBytes(doc.byte_size)}
-                    </td>
-                    <td className="px-3 py-3 align-top font-mono text-xs text-ink-secondary">
-                      <div>{formatShortHash(doc.content_hash)}</div>
-                      <div className="text-xs">{doc.embedding_model}</div>
-                    </td>
-                    <td className="px-4 py-3 align-top text-right">
-                      {doc.is_builtin ? (
-                        <span
-                          title="Built-in seed corpus documents are read-only and cannot be deleted."
-                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-[2px] border border-hairline bg-surface-subtle px-2 py-1 font-mono text-xs text-ink-secondary"
-                        >
-                          <IconShield className="h-3.5 w-3.5 shrink-0" />
-                          <span>Protected seed</span>
-                        </span>
-                      ) : confirmDeleteId === doc.id ? (
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={deletingId === doc.id}
-                            onClick={() => handleDelete(doc)}
-                            className="rounded-[2px] border border-err bg-err px-2 py-1 font-mono text-xs text-white"
-                          >
-                            {deletingId === doc.id ? "Deleting..." : "Confirm"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="rounded-[2px] border border-hairline px-2 py-1 font-mono text-xs text-ink-secondary"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(doc.id)}
-                          aria-label={`Delete ${doc.title}`}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-transparent text-ink-secondary transition-colors duration-100 hover:border-err/40 hover:bg-err-subtle hover:text-err"
-                        >
-                          <IconTrash className="h-4 w-4" />
-                        </button>
-                      )}
-                    </td>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tabular-nums text-ink-secondary">
+                    <span className="uppercase tracking-wider">{doc.source_type}</span>
+                    <span>{doc.page_count} pages</span>
+                    <span className="text-ink">{doc.chunk_count} chunks</span>
+                    <span>{formatBytes(doc.byte_size)}</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-2.5">
+                    <div className="font-mono text-xs text-ink-secondary">
+                      {formatShortHash(doc.content_hash)} · {doc.embedding_model}
+                    </div>
+                    <div>{renderActionControl(doc)}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            {/* Desktop ledger table (>= md) */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-left text-[13px]">
+                <thead>
+                  <tr className="border-b border-hairline bg-surface-subtle">
+                    <th className="px-4 py-2.5 instrument-label">Document &amp; slug</th>
+                    <th className="px-3 py-2.5 instrument-label">Type</th>
+                    <th className="px-3 py-2.5 text-right instrument-label">Pages</th>
+                    <th className="px-3 py-2.5 text-right instrument-label">Chunks</th>
+                    <th className="px-3 py-2.5 text-right instrument-label">Size</th>
+                    <th className="px-3 py-2.5 instrument-label">SHA-256 / model</th>
+                    <th className="px-4 py-2.5 text-right instrument-label">Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-hairline">
+                  {filteredDocs.map((doc) => {
+                    const chunkShare =
+                      totalChunks > 0 ? Math.max(4, (doc.chunk_count / totalChunks) * 100) : 0;
+                    return (
+                      <tr key={doc.id} className="transition-colors duration-100 hover:bg-canvas/70">
+                        <td className="px-4 py-3 align-top">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium text-ink break-words">{doc.title}</span>
+                            {doc.is_builtin ? (
+                              <span className="rounded-[2px] border border-hairline bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-ink-secondary">
+                                seed corpus
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="mt-0.5 font-mono text-xs text-ink-secondary break-all">
+                            {doc.doc_slug} · {doc.filename}
+                          </p>
+                        </td>
+                        <td className="px-3 py-3 align-top font-mono text-xs uppercase tracking-wider text-ink-secondary">
+                          {doc.source_type}
+                        </td>
+                        <td className="px-3 py-3 align-top text-right font-mono tabular-nums text-ink">
+                          {doc.page_count}
+                        </td>
+                        <td className="px-3 py-3 align-top text-right font-mono tabular-nums text-ink">
+                          <div>{doc.chunk_count}</div>
+                          <div
+                            className="mt-1 ml-auto h-1 w-12 overflow-hidden rounded-[2px] bg-surface-subtle"
+                            title={`${Math.round(chunkShare)}% of index`}
+                            aria-hidden="true"
+                          >
+                            <div
+                              className="h-full bg-signal"
+                              style={{ width: `${chunkShare}%` }}
+                            />
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 align-top text-right font-mono tabular-nums text-ink-secondary whitespace-nowrap">
+                          {formatBytes(doc.byte_size)}
+                        </td>
+                        <td className="px-3 py-3 align-top font-mono text-xs text-ink-secondary">
+                          <div>{formatShortHash(doc.content_hash)}</div>
+                          <div className="text-xs">{doc.embedding_model}</div>
+                        </td>
+                        <td className="px-4 py-3 align-top text-right">
+                          {renderActionControl(doc)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
     </div>

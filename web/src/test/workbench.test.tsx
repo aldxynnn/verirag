@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CitationText } from "@/components/CitationText";
+import { JsonViewer } from "@/components/JsonViewer";
 import { LatencyBar } from "@/components/LatencyBar";
 import { TraceInspector } from "@/components/TraceInspector";
 import type { TraceRecord } from "@/lib/types";
@@ -45,6 +46,52 @@ describe("CitationText", () => {
     fireEvent.click(chipB);
     expect(onSelect).toHaveBeenNthCalledWith(1, "doca:p.3");
     expect(onSelect).toHaveBeenNthCalledWith(2, "docb:p.2");
+  });
+
+  it("renders inline markdown bold, code, and bullet lists cleanly without raw markers", () => {
+    render(
+      <CitationText
+        text={
+          "Exceeding **RL-TIER-A** returns `ERR_RATE_4291` [deployment-slo-checklist:p.2].\n\n- Action one with `VACUUM ANALYZE`\n- Action two with **pgvector**"
+        }
+        validCitationKeys={new Set(["deployment-slo-checklist:p.2"])}
+        activeCitation={null}
+        onSelectCitation={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("RL-TIER-A").tagName).toBe("STRONG");
+    expect(screen.getByText("ERR_RATE_4291").tagName).toBe("CODE");
+    expect(screen.getByText("VACUUM ANALYZE").tagName).toBe("CODE");
+    expect(screen.getByText("pgvector").tagName).toBe("STRONG");
+    expect(screen.queryByText(/\*\*RL-TIER-A\*\*/)).not.toBeInTheDocument();
+  });
+});
+
+describe("JsonViewer", () => {
+  it("renders structured fields with clickable citations and switches to raw JSON", () => {
+    const onSelect = vi.fn();
+    render(
+      <JsonViewer
+        data={{
+          incident_id: "INC-2026-0819",
+          severity: "SEV-2",
+          citations: ["incident-postmortem-2026-q3-search:p.1"],
+        }}
+        activeCitation={null}
+        onSelectCitation={onSelect}
+      />
+    );
+
+    expect(screen.getByText("INC-2026-0819")).toBeInTheDocument();
+    const citeBtn = screen.getByRole("button", {
+      name: "[incident-postmortem-2026-q3-search:p.1]",
+    });
+    fireEvent.click(citeBtn);
+    expect(onSelect).toHaveBeenCalledWith("incident-postmortem-2026-q3-search:p.1");
+
+    fireEvent.click(screen.getByRole("tab", { name: /Raw JSON/i }));
+    expect(screen.getByText(/"incident_id"/)).toBeInTheDocument();
   });
 });
 

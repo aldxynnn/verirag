@@ -48,21 +48,21 @@ export function LatencyBar({ embedMs, retrieveMs, llmMs, totalMs }: LatencyBarPr
       <div className="grid grid-cols-3 gap-2 font-mono text-xs tabular-nums text-ink-secondary">
         <div className="flex items-center gap-1.5">
           <span
-            className="inline-block h-2 w-2 shrink-0 rounded-[1px]"
+            className="inline-block h-2 w-2 shrink-0 rounded-[2px]"
             style={{ backgroundColor: "var(--bar-embed)" }}
           />
           <span>emb {formatMs(embedMs)}</span>
         </div>
         <div className="flex items-center gap-1.5">
           <span
-            className="inline-block h-2 w-2 shrink-0 rounded-[1px]"
+            className="inline-block h-2 w-2 shrink-0 rounded-[2px]"
             style={{ backgroundColor: "var(--bar-retrieve)" }}
           />
           <span>ret {formatMs(retrieveMs)}</span>
         </div>
         <div className="flex items-center gap-1.5">
           <span
-            className="inline-block h-2 w-2 shrink-0 rounded-[1px]"
+            className="inline-block h-2 w-2 shrink-0 rounded-[2px]"
             style={{ backgroundColor: "var(--bar-llm)" }}
           />
           <span>llm {formatMs(llmMs)}</span>

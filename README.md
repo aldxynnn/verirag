@@ -5,7 +5,7 @@
 Built around PostgreSQL 18 + `pgvector` (HNSW + GIN `tsvector`), FastAPI, active Google Gemini models (`gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-embedding-2`), and a Next.js App Router workbench with a per-request Trace Inspector.
 
 [![VeriRAG CI](https://github.com/aldxynnn/verirag/actions/workflows/ci.yml/badge.svg)](https://github.com/aldxynnn/verirag/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/Release-v1.0.1-0D6B5E)](https://github.com/aldxynnn/verirag/releases/tag/v1.0.1)
+[![Release](https://img.shields.io/badge/Release-v1.0.2-0D6B5E)](https://github.com/aldxynnn/verirag/releases/tag/v1.0.2)
 [![License](https://img.shields.io/badge/License-MIT-475569)](LICENSE)
 
 **Stack:** Backend (Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 + `asyncpg`, Alembic, PostgreSQL + `pgvector`) · Web (Next.js 16, React 19, TypeScript strict, Tailwind CSS 4) · Evals (30-case reproducible CLI harness)
@@ -94,8 +94,8 @@ GitHub Actions runs on every push against a live `pgvector/pgvector:pg17` servic
 
 | Layer | What is verified | Tests |
 | :--- | :--- | :---: |
-| Backend | `ruff`, `mypy --strict`, `pip-audit` (0 CVEs), built-in seed 403 protection, ingestion/magic-byte validation, RRF math, single & grouped citation verifier, refusal/injection guards, Pydantic v2 retry loop, Gemini 503 fallback, XFF rightmost-hop LRU limiter & 429 CORS headers, plus real `pgvector:pg17` integration tests | 30 |
-| Web | ESLint, TypeScript strict, Vitest parser & component tests (including grouped citations & protected seed UI), Next.js 16 production build, `npm audit --omit=dev` (0 CVEs), Playwright smoke + strict CSP (no `'unsafe-eval'`) + 375px overflow check | 11 |
+| Backend | `ruff`, `mypy --strict`, `pip-audit` (0 CVEs), built-in seed 403 protection, ingestion/magic-byte validation, RRF math, single & grouped citation verifier, refusal/injection guards, Pydantic v2 retry loop, Gemini 503/timeout fast failover, XFF rightmost-hop LRU limiter & 429 CORS headers, plus real `pgvector:pg17` integration tests | 31 |
+| Web | ESLint, TypeScript strict, Vitest parser & component tests (grouped citations, safe Markdown, `JsonViewer`, protected seed UI), Next.js 16 production build, `npm audit --omit=dev` (0 CVEs), Playwright smoke + strict CSP (no `'unsafe-eval'`) + 375px overflow check | 13 |
 
 ---
 

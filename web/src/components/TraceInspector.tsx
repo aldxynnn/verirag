@@ -1,8 +1,9 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { formatMs, formatUsd } from "@/lib/format";
 import type { ChunkEvidence, TraceRecord } from "@/lib/types";
-import { IconShield, IconTrace } from "./Icons";
+import { IconChevronDown, IconShield, IconTrace } from "./Icons";
 import { LatencyBar } from "./LatencyBar";
 
 interface TraceInspectorProps {
@@ -25,13 +26,23 @@ export function TraceInspector({
   isStreaming,
 }: TraceInspectorProps) {
   const chunks = trace?.top_k_chunks.length ? trace.top_k_chunks : liveChunks;
+  const [expandedChunkId, setExpandedChunkId] = useState<string | null>(null);
+  const chunkRefs = useRef<Map<string, HTMLLIElement>>(new Map());
+
+  useEffect(() => {
+    if (!activeCitation) return;
+    const node = chunkRefs.current.get(activeCitation.toLowerCase());
+    if (node && typeof node.scrollIntoView === "function") {
+      node.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [activeCitation]);
 
   return (
     <aside
       aria-label="Trace and Evidence Inspector"
-      className="flex flex-col border border-hairline bg-surface rounded-[4px]"
+      className="panel-surface flex flex-col lg:sticky lg:top-[68px] lg:max-h-[calc(100dvh-84px)] lg:overflow-y-auto"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-hairline px-4 py-3">
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-hairline bg-surface px-4 py-3">
         <div className="flex items-center gap-2">
           <IconTrace className="h-4 w-4 text-signal" />
           <h2 className="text-[14px] font-semibold tracking-tight text-ink">
@@ -43,7 +54,10 @@ export function TraceInspector({
             {trace.request_id}
           </span>
         ) : isStreaming ? (
-          <span className="font-mono text-xs text-signal">streaming...</span>
+          <span className="inline-flex items-center gap-1.5 font-mono text-xs text-signal">
+            <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-signal" />
+            live
+          </span>
         ) : null}
       </div>
 
@@ -59,14 +73,19 @@ export function TraceInspector({
 
           {recentTraces.length > 0 ? (
             <div className="space-y-2">
-              <p className="instrument-label">Recent persisted traces</p>
-              <ul className="divide-y divide-hairline border border-hairline rounded-[4px]">
+              <div className="flex items-center justify-between">
+                <p className="instrument-label">Recent persisted traces</p>
+                <span className="font-mono text-xs tabular-nums text-ink-secondary">
+                  last {Math.min(5, recentTraces.length)}
+                </span>
+              </div>
+              <ul className="divide-y divide-hairline overflow-hidden rounded-[4px] border border-hairline">
                 {recentTraces.slice(0, 5).map((item) => (
                   <li key={item.request_id}>
                     <button
                       type="button"
                       onClick={() => onSelectTrace(item)}
-                      className="flex w-full flex-col gap-1 px-3 py-2 text-left transition-colors duration-100 hover:bg-surface-subtle"
+                      className="flex w-full flex-col gap-1 px-3 py-2.5 text-left transition-colors duration-100 hover:bg-surface-subtle"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-[13px] font-medium text-ink">
@@ -76,10 +95,11 @@ export function TraceInspector({
                           {formatMs(item.total_ms)}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 font-mono text-xs text-ink-secondary">
+                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-ink-secondary">
                         <span>{item.retrieval_mode}</span>
                         <span>·</span>
                         <span>{item.endpoint}</span>
+                        <span>·</span>
                         {item.injection_detected ? (
                           <span className="text-err">injection blocked</span>
                         ) : item.refused ? (
@@ -179,18 +199,30 @@ export function TraceInspector({
             ) : (
               <ol className="space-y-2">
                 {chunks.map((chunk, idx) => {
-                  const isHighlighted =
-                    activeCitation?.toLowerCase() === chunk.citation_key.toLowerCase();
+                  const lowerKey = chunk.citation_key.toLowerCase();
+                  const isHighlighted = activeCitation?.toLowerCase() === lowerKey;
+                  const isExpanded = expandedChunkId === chunk.chunk_id;
+                  const vecPct = Math.max(0, Math.min(100, chunk.vector_score * 100));
+                  const lexPct = Math.max(0, Math.min(100, chunk.lexical_score * 100));
+                  const canExpand = chunk.snippet.length > 160;
+
                   return (
                     <li
                       key={`${chunk.chunk_id}-${idx}`}
+                      ref={(el) => {
+                        if (el) {
+                          chunkRefs.current.set(lowerKey, el);
+                        } else {
+                          chunkRefs.current.delete(lowerKey);
+                        }
+                      }}
                       onMouseEnter={() => onSelectCitation(chunk.citation_key)}
                       onClick={() => onSelectCitation(chunk.citation_key)}
                       className={[
                         "cursor-pointer rounded-[4px] border p-3 transition-colors duration-100",
                         isHighlighted
-                          ? "border-signal bg-signal-subtle"
-                          : "border-hairline bg-canvas hover:border-hairline-strong",
+                          ? "border-signal border-l-[3px] bg-signal-subtle"
+                          : "border-hairline bg-canvas hover:border-hairline-strong hover:bg-surface-raised",
                       ].join(" ")}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -198,7 +230,14 @@ export function TraceInspector({
                           <span className="font-mono text-xs font-semibold tabular-nums text-ink-secondary">
                             #{idx + 1}
                           </span>
-                          <span className="rounded-[2px] border border-signal/35 bg-surface px-1.5 py-0.5 font-mono text-xs font-medium text-signal">
+                          <span
+                            className={[
+                              "rounded-[2px] border px-1.5 py-0.5 font-mono text-xs font-medium",
+                              isHighlighted
+                                ? "border-signal bg-signal text-signal-fg"
+                                : "border-signal/35 bg-surface text-signal",
+                            ].join(" ")}
+                          >
                             [{chunk.citation_key}]
                           </span>
                         </div>
@@ -211,23 +250,76 @@ export function TraceInspector({
                             l:{chunk.lexical_score.toFixed(3)}
                             {chunk.lexical_rank ? `(#${chunk.lexical_rank})` : ""}
                           </span>
-                          <span className="font-semibold text-ink" title="Reciprocal Rank Fusion score">
+                          <span
+                            className="font-semibold text-ink"
+                            title="Reciprocal Rank Fusion score"
+                          >
                             r:{chunk.rrf_score.toFixed(4)}
                           </span>
                         </div>
                       </div>
 
-                      <p className="mt-1.5 truncate text-[12px] font-medium text-ink">
+                      {/* Micro-score telemetry bars */}
+                      <div className="mt-2 grid grid-cols-2 gap-2" aria-hidden="true">
+                        <div className="h-1 overflow-hidden rounded-[2px] bg-surface-subtle">
+                          <div
+                            className="h-full transition-[width] duration-150"
+                            style={{
+                              width: `${vecPct}%`,
+                              backgroundColor: "var(--bar-embed)",
+                            }}
+                          />
+                        </div>
+                        <div className="h-1 overflow-hidden rounded-[2px] bg-surface-subtle">
+                          <div
+                            className="h-full transition-[width] duration-150"
+                            style={{
+                              width: `${lexPct}%`,
+                              backgroundColor: "var(--bar-retrieve)",
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <p className="mt-2 truncate text-[12px] font-medium text-ink">
                         {chunk.section || chunk.title}
                       </p>
-                      <p className="mt-1 line-clamp-3 text-[12px] leading-relaxed text-ink-secondary break-words">
+                      <p
+                        className={[
+                          "mt-1 text-[12px] leading-relaxed text-ink-secondary break-words",
+                          isExpanded ? "" : "line-clamp-3",
+                        ].join(" ")}
+                      >
                         {chunk.snippet}
                       </p>
-                      {chunk.exact_match_boost > 0 ? (
-                        <p className="mt-1.5 font-mono text-xs text-signal">
-                          exact-token boost +{chunk.exact_match_boost.toFixed(4)}
-                        </p>
-                      ) : null}
+
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                        {chunk.exact_match_boost > 0 ? (
+                          <span className="font-mono text-xs font-medium text-signal">
+                            exact-token boost +{chunk.exact_match_boost.toFixed(4)}
+                          </span>
+                        ) : (
+                          <span />
+                        )}
+                        {canExpand ? (
+                          <button
+                            type="button"
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              setExpandedChunkId(isExpanded ? null : chunk.chunk_id);
+                            }}
+                            className="inline-flex items-center gap-0.5 font-mono text-xs text-ink-secondary hover:text-ink"
+                          >
+                            <span>{isExpanded ? "Collapse" : "Expand"}</span>
+                            <IconChevronDown
+                              className={[
+                                "h-3 w-3 transition-transform duration-100",
+                                isExpanded ? "rotate-180" : "",
+                              ].join(" ")}
+                            />
+                          </button>
+                        ) : null}
+                      </div>
                     </li>
                   );
                 })}

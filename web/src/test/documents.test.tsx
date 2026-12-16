@@ -61,21 +61,21 @@ describe("DocumentsClient", () => {
     render(<DocumentsClient />);
 
     await waitFor(() => {
-      expect(screen.getByText("Production RAG Architecture Guide")).toBeInTheDocument();
+      expect(screen.getAllByText("Production RAG Architecture Guide").length).toBeGreaterThan(0);
     });
 
     // Built-in seed document has read-only badge and NO delete button
-    expect(screen.getByText("Protected seed")).toBeInTheDocument();
+    expect(screen.getAllByText("Protected seed").length).toBeGreaterThan(0);
     expect(
       screen.queryByRole("button", { name: "Delete Production RAG Architecture Guide" })
     ).not.toBeInTheDocument();
 
     // Custom uploaded document still supports delete confirmation flow
-    const deleteBtn = screen.getByRole("button", { name: "Delete Team On-Call Notes" });
-    fireEvent.click(deleteBtn);
+    const deleteButtons = screen.getAllByRole("button", { name: "Delete Team On-Call Notes" });
+    fireEvent.click(deleteButtons[0]!);
 
-    const confirmBtn = screen.getByRole("button", { name: "Confirm" });
-    fireEvent.click(confirmBtn);
+    const confirmButtons = screen.getAllByRole("button", { name: "Confirm" });
+    fireEvent.click(confirmButtons[0]!);
 
     await waitFor(() => {
       expect(api.deleteDocument).toHaveBeenCalledWith("00000000-0000-4000-8000-000000000002");

@@ -141,6 +141,13 @@ export interface EvalModeSummary {
   categories: Record<string, EvalCategoryStats>;
 }
 
+export interface EvalTopRetrievedChunk {
+  citation_key: string;
+  vector_score: number;
+  lexical_score: number;
+  rrf_score: number;
+}
+
 export interface EvalCaseOutcome {
   id: string;
   category: string;
@@ -155,6 +162,10 @@ export interface EvalCaseOutcome {
   valid_citations: string[];
   invalid_citations: string[];
   citation_check_passed: boolean;
+  top_retrieved?: EvalTopRetrievedChunk[];
+  embed_ms?: number;
+  retrieve_ms?: number;
+  llm_ms?: number;
   total_ms: number;
   estimated_cost_usd: number;
   answer_preview: string;
