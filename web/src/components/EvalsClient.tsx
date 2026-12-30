@@ -6,6 +6,8 @@ import { formatDeltaPct, formatMs, formatPct, formatUsd } from "@/lib/format";
 import type { EvalBenchmarkPayload, EvalCaseOutcome } from "@/lib/types";
 import { IconChevronDown, IconSearch } from "./Icons";
 
+import { Crosshair, Timer, ShieldCheck, Coins } from "lucide-react";
+
 const RELEASE_GATES: {
   key: keyof EvalBenchmarkPayload["modes"]["hybrid_rrf"];
   label: string;
@@ -127,7 +129,7 @@ export function EvalsClient() {
       setError(
         err instanceof ApiError
           ? `${err.code}: ${err.message}`
-          : "Could not fetch evaluation benchmark from backend API."
+          : "Could not fetch evaluation benchmark from backend API.",
       );
     } finally {
       setLoading(false);
@@ -149,7 +151,7 @@ export function EvalsClient() {
           setError(
             err instanceof ApiError
               ? `${err.code}: ${err.message}`
-              : "Could not fetch evaluation benchmark from backend API."
+              : "Could not fetch evaluation benchmark from backend API.",
           );
         }
       })
@@ -179,13 +181,11 @@ export function EvalsClient() {
   }, [benchmark, categoryFilter, failuresOnly, searchTerm]);
 
   return (
-    <div className="mx-auto max-w-[1320px] space-y-6 px-4 py-6 sm:px-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-hairline pb-4">
+    <div className="wrap space-y-6">
+      <div className="intro">
         <div>
-          <p className="instrument-label">Automated evaluation suite (EVAL-GATE-V2)</p>
-          <h1 className="mt-1 text-[21px] font-semibold tracking-tight text-ink">
-            Baseline (vector_only) vs Hybrid RRF benchmark
-          </h1>
+          <h1>Evaluations</h1>
+          <p>Compare vector search and hybrid retrieval across the benchmark dataset.</p>
         </div>
 
         {benchmark ? (
@@ -250,16 +250,40 @@ export function EvalsClient() {
             </div>
           ) : null}
 
-          {/* Primary side-by-side comparison matrix */}
+          <section className="metrics" aria-label="Hybrid RRF summary">
+            {(
+              [
+                ["Recall at 5", formatPct(benchmark.modes.hybrid_rrf.recall_at_5), Crosshair],
+                [
+                  "Grounded citations",
+                  formatPct(benchmark.modes.hybrid_rrf.citation_grounding_rate),
+                  ShieldCheck,
+                ],
+                ["P95 latency", formatMs(benchmark.modes.hybrid_rrf.p95_latency_ms), Timer],
+                [
+                  "Cost per 1k queries",
+                  "$" + benchmark.modes.hybrid_rrf.estimated_cost_per_1k_queries_usd.toFixed(3),
+                  Coins,
+                ],
+              ] as const
+            ).map(([label, value, Icon]) => (
+              <div key={label} className="panel-surface">
+                <span>
+                  <Icon size={17} />
+                  {label}
+                </span>
+                <strong>{value}</strong>
+                <small>Hybrid RRF</small>
+              </div>
+            ))}
+          </section>
           <section
             aria-label="Vector-only versus Hybrid RRF metrics"
             className="panel-surface overflow-hidden"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
               <div className="flex items-center gap-3">
-                <h2 className="text-[14px] font-semibold text-ink">
-                  Empirical comparison matrix
-                </h2>
+                <h2 className="text-[16px] font-semibold text-ink">Retrieval performance</h2>
                 <span className="hidden items-center gap-2 font-mono text-xs text-ink-secondary sm:inline-flex">
                   <span className="inline-flex items-center gap-1">
                     <span className="inline-block h-1.5 w-3 rounded-[2px] bg-hairline-strong" />
@@ -284,12 +308,8 @@ export function EvalsClient() {
                     <th className="hidden w-40 px-3 py-2.5 instrument-label md:table-cell">
                       Distribution
                     </th>
-                    <th className="px-4 py-2.5 text-right instrument-label">
-                      Baseline (vector_only)
-                    </th>
-                    <th className="px-4 py-2.5 text-right instrument-label">
-                      Optimized (hybrid_rrf)
-                    </th>
+                    <th className="px-4 py-2.5 text-right instrument-label">Vector only</th>
+                    <th className="px-4 py-2.5 text-right instrument-label">Hybrid RRF</th>
                     <th className="px-4 py-2.5 text-right instrument-label">Delta</th>
                     <th className="px-4 py-2.5 text-right instrument-label">Gate target</th>
                   </tr>
@@ -301,7 +321,10 @@ export function EvalsClient() {
                     const delta = hybVal - baseVal;
                     const meetsGate = hybVal >= row.target;
                     return (
-                      <tr key={row.label} className="transition-colors duration-100 hover:bg-canvas/70">
+                      <tr
+                        key={row.label}
+                        className="transition-colors duration-100 hover:bg-canvas/70"
+                      >
                         <td className="px-4 py-2.5 font-sans font-medium text-ink">{row.label}</td>
                         <td className="hidden px-3 py-2.5 md:table-cell">
                           <div
@@ -336,11 +359,7 @@ export function EvalsClient() {
                         <td
                           className={[
                             "px-4 py-2.5 text-right font-medium",
-                            delta > 0
-                              ? "text-ok"
-                              : delta < 0
-                                ? "text-err"
-                                : "text-ink-secondary",
+                            delta > 0 ? "text-ok" : delta < 0 ? "text-err" : "text-ink-secondary",
                           ].join(" ")}
                         >
                           {formatDeltaPct(delta)}
@@ -398,11 +417,17 @@ export function EvalsClient() {
                       ${benchmark.modes.hybrid_rrf.estimated_cost_per_1k_queries_usd.toFixed(3)}
                     </td>
                     <td className="px-4 py-2.5 text-right text-ink-secondary">
-                      trap recall {formatPct(benchmark.modes.hybrid_rrf.trap_refusal_recall)}
+                      {(
+                        benchmark.modes.hybrid_rrf.estimated_cost_per_1k_queries_usd -
+                        benchmark.modes.vector_only.estimated_cost_per_1k_queries_usd
+                      ).toLocaleString("en-US", {
+                        style: "currency",
+                        currency: "USD",
+                        signDisplay: "exceptZero",
+                        minimumFractionDigits: 3,
+                      })}
                     </td>
-                    <td className="px-4 py-2.5 text-right text-xs text-ok">
-                      &lt;= $6.00 / 1k
-                    </td>
+                    <td className="px-4 py-2.5 text-right text-xs text-ok">&lt;= $6.00 / 1k</td>
                   </tr>
                 </tbody>
               </table>
@@ -440,8 +465,7 @@ export function EvalsClient() {
                     {hybCat.passed}/{hybCat.total}
                   </p>
                   <p className="mt-1 font-mono text-xs tabular-nums text-ink-secondary">
-                    hybrid {formatPct(hybCat.pass_rate)} · base{" "}
-                    {formatPct(baseCat?.pass_rate ?? 0)}
+                    hybrid {formatPct(hybCat.pass_rate)} · base {formatPct(baseCat?.pass_rate ?? 0)}
                   </p>
                   {typeof hybCat.recall_at_5 === "number" ? (
                     <p className="mt-0.5 font-mono text-xs tabular-nums text-signal">
@@ -460,8 +484,8 @@ export function EvalsClient() {
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-4 py-3">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-[14px] font-semibold text-ink">
-                  Case-by-case drill-down ({filteredCases.length}/{benchmark.cases.length})
+                <h2 className="text-[16px] font-semibold text-ink">
+                  Test cases ({filteredCases.length}/{benchmark.cases.length})
                 </h2>
                 <select
                   aria-label="Filter by category"
@@ -505,9 +529,7 @@ export function EvalsClient() {
 
             {filteredCases.length === 0 ? (
               <div className="space-y-2 p-6 text-center">
-                <p className="text-[13px] text-ink-secondary">
-                  No cases match the active filter.
-                </p>
+                <p className="text-[13px] text-ink-secondary">No cases match the active filter.</p>
                 <button
                   type="button"
                   onClick={() => {

@@ -5,7 +5,14 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { fetchHealth } from "@/lib/api";
 import type { HealthResponse } from "@/lib/types";
-import { IconChart, IconDocument, IconMoon, IconSearch, IconSun } from "./Icons";
+import {
+  ChartNoAxesColumn as IconChart,
+  Files as IconDocument,
+  Moon as IconMoon,
+  PanelsTopLeft as IconSearch,
+  Sun as IconSun,
+  Database,
+} from "lucide-react";
 
 const NAV_ITEMS = [
   { href: "/", label: "Workbench", icon: IconSearch },
@@ -43,11 +50,7 @@ export function TopBar() {
   const pathname = usePathname();
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState(false);
-  const theme = useSyncExternalStore<ThemeMode>(
-    subscribeTheme,
-    getClientTheme,
-    () => "light"
-  );
+  const theme = useSyncExternalStore<ThemeMode>(subscribeTheme, getClientTheme, () => "light");
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -55,19 +58,23 @@ export function TopBar() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchHealth()
-      .then((res) => {
-        if (!cancelled) {
-          setHealth(res);
-          setHealthError(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setHealthError(true);
-        }
-      });
+    const refresh = () =>
+      fetchHealth()
+        .then((res) => {
+          if (!cancelled) {
+            setHealth(res);
+            setHealthError(false);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setHealthError(true);
+          }
+        });
+    void refresh();
+    window.addEventListener("corpus-change", refresh);
     return () => {
+      window.removeEventListener("corpus-change", refresh);
       cancelled = true;
     };
   }, []);
@@ -77,141 +84,50 @@ export function TopBar() {
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-hairline bg-surface">
-      <div className="mx-auto flex min-h-[54px] max-w-[1440px] flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:flex-nowrap sm:gap-3 sm:px-6">
-        <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start sm:gap-6">
-          <Link
-            href="/"
-            className="group flex shrink-0 items-center gap-2.5 text-ink no-underline"
-          >
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-[2px] border border-signal bg-signal-subtle font-mono text-xs font-semibold text-signal transition-colors duration-100 group-hover:bg-signal group-hover:text-signal-fg">
-              V
-            </span>
-            <div className="flex items-baseline gap-2">
-              <span className="text-[15px] font-semibold tracking-tight text-ink">VeriRAG</span>
-              <span className="hidden font-mono text-xs tracking-wider text-ink-secondary lg:inline">
-                RAG · Eval
-              </span>
-            </div>
-          </Link>
-
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-hairline bg-surface text-ink-secondary transition-colors duration-100 hover:border-hairline-strong hover:text-ink active:translate-y-px sm:hidden"
-          >
-            {theme === "light" ? (
-              <IconMoon className="h-4 w-4" />
-            ) : (
-              <IconSun className="h-4 w-4" />
-            )}
-          </button>
-
-          <nav aria-label="Primary views" className="hidden items-center gap-1 sm:flex">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active =
-                item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={[
-                    "relative inline-flex min-h-[36px] items-center gap-1.5 rounded-[4px] px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-100",
-                    active
-                      ? "bg-signal-subtle text-signal"
-                      : "text-ink-secondary hover:bg-surface-subtle hover:text-ink",
-                  ].join(" ")}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
-                  {active ? (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-2 -bottom-[9px] h-[2px] bg-signal"
-                    />
-                  ) : null}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        <nav
-          aria-label="Mobile views"
-          className="flex w-full items-center gap-1 border-t border-hairline pt-1.5 sm:hidden"
-        >
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active =
-              item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={[
-                  "inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[4px] px-2 py-1.5 text-[13px] font-medium transition-colors duration-100",
-                  active
-                    ? "bg-signal-subtle text-signal"
-                    : "text-ink-secondary hover:bg-surface-subtle hover:text-ink",
-                ].join(" ")}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
+    <header className="mast">
+      <div className="wrap">
+        <Link href="/" className="brand" aria-label="VeriRAG home">
+          <svg width="34" height="32" viewBox="0 0 34 32" aria-hidden="true">
+            <path fill="#a894ff" d="M0 3h10l9 17-4 9z" />
+            <path fill="#6744ef" d="M14 29 27 3h7L21 29z" />
+            <path fill="#7857f9" d="M14 3h9l-4.5 9z" />
+          </svg>
+          VeriRAG
+        </Link>
+        <nav aria-label="Primary views">
+          {NAV_ITEMS.map(({ href, label, icon: Icon }) => (
+            <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}>
+              <Icon size={17} />
+              {label}
+            </Link>
+          ))}
         </nav>
-
-        <div className="hidden items-center gap-2.5 sm:flex">
-          {health ? (
-            <div
-              className="hidden items-center gap-2 rounded-[2px] border border-hairline bg-canvas px-2.5 py-1 font-mono text-xs tabular-nums text-ink-secondary md:flex"
-              title={`PostgreSQL ${health.postgres_latency_ms}ms · pgvector ${health.pgvector_version ?? "n/a"} · ${health.documents_count} docs / ${health.chunks_count} chunks · fallback ${health.lite_model}`}
-            >
-              <span
-                className={[
-                  "inline-block h-2 w-2 rounded-full",
-                  health.status === "ok" ? "bg-ok" : "bg-err",
-                ].join(" ")}
-              />
-              <span>pgvector {health.pgvector_version ?? "off"}</span>
-              <span className="text-hairline-strong">|</span>
-              <span>{health.documents_count} docs</span>
-              <span className="text-hairline-strong">|</span>
-              <span
-                className={
-                  health.provider === "gemini"
-                    ? "font-medium text-signal"
-                    : "font-medium text-warn"
-                }
-              >
-                {health.provider === "gemini" ? health.llm_model : "offline-test"}
-              </span>
-            </div>
-          ) : healthError ? (
-            <div className="hidden items-center gap-1.5 rounded-[2px] border border-err/40 bg-err-subtle px-2.5 py-1 font-mono text-xs text-err md:flex">
-              <span className="inline-block h-2 w-2 rounded-full bg-err" />
-              <span>API offline</span>
-            </div>
-          ) : (
-            <div className="hidden h-7 w-52 animate-pulse rounded-[2px] bg-surface-subtle md:block" />
+        <div className="system">
+          {health && (
+            <Link href="/documents">
+              <Database size={15} />
+              {health.documents_count} docs
+            </Link>
           )}
-
+          <span
+            title={health ? `pgvector ${health.pgvector_version} · ${health.provider}` : undefined}
+          >
+            <i className={health?.status === "ok" ? "online" : ""} />
+            {healthError
+              ? "API offline"
+              : !health
+                ? "Connecting"
+                : health.status !== "ok"
+                  ? "Degraded"
+                  : health.provider === "gemini"
+                    ? "API online"
+                    : "Local mode"}
+          </span>
           <button
-            type="button"
             onClick={toggleTheme}
             aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-hairline bg-surface text-ink-secondary transition-colors duration-100 hover:border-hairline-strong hover:text-ink active:translate-y-px"
           >
-            {theme === "light" ? (
-              <IconMoon className="h-4 w-4" />
-            ) : (
-              <IconSun className="h-4 w-4" />
-            )}
+            {theme === "light" ? <IconMoon size={18} /> : <IconSun size={18} />}
           </button>
         </div>
       </div>

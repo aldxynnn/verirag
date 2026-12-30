@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { formatMs, formatUsd } from "@/lib/format";
+import { formatUsd } from "@/lib/format";
 import type { ChunkEvidence, TraceRecord } from "@/lib/types";
-import { IconChevronDown, IconShield, IconTrace } from "./Icons";
+import { IconChevronDown, IconShield } from "./Icons";
+import { Activity, ScanLine, Database, Sparkles, ShieldCheck } from "lucide-react";
 import { LatencyBar } from "./LatencyBar";
 
 interface TraceInspectorProps {
@@ -40,14 +41,12 @@ export function TraceInspector({
   return (
     <aside
       aria-label="Trace and Evidence Inspector"
-      className="panel-surface flex flex-col lg:sticky lg:top-[68px] lg:max-h-[calc(100dvh-84px)] lg:overflow-y-auto"
+      className="panel-surface flex flex-col lg:sticky lg:top-[84px] lg:max-h-[calc(100dvh-102px)] lg:overflow-y-auto"
     >
       <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-hairline bg-surface px-4 py-3">
         <div className="flex items-center gap-2">
-          <IconTrace className="h-4 w-4 text-signal" />
-          <h2 className="text-[14px] font-semibold tracking-tight text-ink">
-            Trace &amp; evidence inspector
-          </h2>
+          <Activity className="size-5 text-signal" />
+          <h2 className="text-[14px] font-semibold tracking-tight text-ink">Trace inspector</h2>
         </div>
         {trace ? (
           <span className="rounded-[2px] border border-hairline bg-canvas px-1.5 py-0.5 font-mono text-xs tabular-nums text-ink-secondary">
@@ -58,62 +57,98 @@ export function TraceInspector({
             <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-signal" />
             live
           </span>
-        ) : null}
+        ) : (
+          <span className="idle">
+            <i />
+            Idle
+          </span>
+        )}
       </div>
-
       {!trace && chunks.length === 0 ? (
-        <div className="space-y-4 p-4">
-          <div className="rounded-[4px] border border-dashed border-hairline bg-canvas p-4">
-            <p className="text-[13px] font-medium text-ink">No active request trace</p>
-            <p className="mt-1 text-[13px] text-ink-secondary">
-              Run a query or extraction to inspect top-K vector, lexical, and RRF scores,
-              per-stage timing, token counts, and citation verification results.
-            </p>
+        <div className="empty">
+          <div className="illustration">
+            <svg viewBox="0 0 360 180" aria-hidden="true">
+              <defs>
+                <linearGradient id="violet" x2=".9" y2="1">
+                  <stop stopColor="#cbbfff" />
+                  <stop offset=".46" stopColor="#987cff" />
+                  <stop offset="1" stopColor="#6242ec" />
+                </linearGradient>
+                <linearGradient id="edge">
+                  <stop stopColor="#8463ee" />
+                  <stop offset=".48" stopColor="#a48aff" />
+                  <stop offset=".52" stopColor="#6243dc" />
+                  <stop offset="1" stopColor="#5234ca" />
+                </linearGradient>
+                <linearGradient id="glass" x2=".4" y2="1">
+                  <stop stopColor="#ab9aff" />
+                  <stop offset="1" stopColor="#f3efff" />
+                </linearGradient>
+                <path
+                  id="plate"
+                  d="M116 54 Q108 50 116 46 L171 18 Q180 14 189 18 L244 46 Q252 50 244 54 L189 83 Q180 87 171 83Z"
+                />
+                <path
+                  id="rim"
+                  d="M112 50V57Q112 59 116 61L171 90Q180 94 189 90L244 61Q248 59 248 57V50Z"
+                />
+              </defs>
+              {[0, 1].map((side) => (
+                <g
+                  key={side}
+                  transform={side ? "translate(360 0) scale(-1 1)" : undefined}
+                  stroke="#ab98f7"
+                  fill="none"
+                >
+                  <path
+                    d="M129 64 87 43H49M111 84H67L41 98H12M133 107 78 136H52"
+                    strokeDasharray="3 4"
+                  />
+                  <circle cx="49" cy="43" r="3" fill="#e6deff" />
+                  <circle cx="67" cy="84" r="3" fill="#b19bff" />
+                  <circle cx="52" cy="136" r="3" fill="#ded6ff" />
+                </g>
+              ))}
+              {[64, 32, 0].map((y) => (
+                <g key={y} transform={`translate(0 ${y})`} opacity={y === 64 ? 0.54 : y ? 0.78 : 1}>
+                  <use href="#rim" fill="url(#edge)" />
+                  <use
+                    href="#plate"
+                    fill={y ? "url(#glass)" : "url(#violet)"}
+                    stroke={y ? "#997bff" : "#e7ddff"}
+                  />
+                  <use
+                    href="#plate"
+                    transform="translate(18 5) scale(.9)"
+                    fill="none"
+                    stroke="white"
+                    opacity=".32"
+                  />
+                </g>
+              ))}
+              <g transform="translate(180 50) scale(1 .55) rotate(-30)" fill="white">
+                <path d="M-22-18h12L0 4l10-22h12L5 18H-5Z" />
+              </g>
+            </svg>
           </div>
-
-          {recentTraces.length > 0 ? (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="instrument-label">Recent persisted traces</p>
-                <span className="font-mono text-xs tabular-nums text-ink-secondary">
-                  last {Math.min(5, recentTraces.length)}
-                </span>
+          <h3>{isStreaming ? "Searching documents…" : "No active request trace"}</h3>
+          <p>Run a query to explore retrieved sources, citation checks, and timing.</p>
+          <div className="stages">
+            {(
+              [
+                ["Embedding", ScanLine],
+                ["Retrieval", Database],
+                ["Generation", Sparkles],
+                ["Citation check", ShieldCheck],
+              ] as const
+            ).map(([name, Icon]) => (
+              <div key={name}>
+                <Icon size={16} />
+                {name}
+                <span>—</span>
               </div>
-              <ul className="divide-y divide-hairline overflow-hidden rounded-[4px] border border-hairline">
-                {recentTraces.slice(0, 5).map((item) => (
-                  <li key={item.request_id}>
-                    <button
-                      type="button"
-                      onClick={() => onSelectTrace(item)}
-                      className="flex w-full flex-col gap-1 px-3 py-2.5 text-left transition-colors duration-100 hover:bg-surface-subtle"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[13px] font-medium text-ink">
-                          {item.query_text}
-                        </span>
-                        <span className="shrink-0 font-mono text-xs tabular-nums text-ink-secondary">
-                          {formatMs(item.total_ms)}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-ink-secondary">
-                        <span>{item.retrieval_mode}</span>
-                        <span>·</span>
-                        <span>{item.endpoint}</span>
-                        <span>·</span>
-                        {item.injection_detected ? (
-                          <span className="text-err">injection blocked</span>
-                        ) : item.refused ? (
-                          <span className="text-warn">refused</span>
-                        ) : (
-                          <span className="text-ok">grounded</span>
-                        )}
-                      </div>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+            ))}
+          </div>
         </div>
       ) : (
         <div className="divide-y divide-hairline">
@@ -187,9 +222,7 @@ export function TraceInspector({
           <div className="space-y-2.5 p-4">
             <div className="flex items-baseline justify-between">
               <span className="instrument-label">Retrieved chunks ({chunks.length})</span>
-              <span className="font-mono text-xs text-ink-secondary">
-                vec · lex · rrf
-              </span>
+              <span className="font-mono text-xs text-ink-secondary">vec · lex · rrf</span>
             </div>
 
             {chunks.length === 0 ? (
@@ -335,6 +368,7 @@ export function TraceInspector({
               </label>
               <select
                 id="trace-history-select"
+                disabled={isStreaming}
                 value={trace?.request_id || ""}
                 onChange={(e) => {
                   const found = recentTraces.find((t) => t.request_id === e.target.value);

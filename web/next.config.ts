@@ -27,6 +27,7 @@ const cspDirectives = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   poweredByHeader: false,
   reactStrictMode: true,
   ...(process.env.VERIRAG_STANDALONE === "1" ? { output: "standalone" as const } : {}),

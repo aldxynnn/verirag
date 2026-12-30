@@ -6,6 +6,8 @@ import { formatBytes, formatShortHash } from "@/lib/format";
 import type { DocumentItem } from "@/lib/types";
 import { IconSearch, IconShield, IconTrash, IconUpload } from "./Icons";
 
+import { CloudUpload, FileText, FileCode2 } from "lucide-react";
+
 const MAX_BYTES = 10 * 1024 * 1024;
 
 export function DocumentsClient() {
@@ -30,11 +32,12 @@ export function DocumentsClient() {
       const data = await fetchDocuments();
       setDocuments(data.documents);
       setTotalChunks(data.total_chunks);
+      window.dispatchEvent(new Event("corpus-change"));
     } catch (err) {
       setError(
         err instanceof ApiError
           ? `${err.code}: ${err.message}`
-          : "Could not load indexed documents. Verify the backend API is reachable."
+          : "Could not load indexed documents. Verify the backend API is reachable.",
       );
     } finally {
       setLoading(false);
@@ -56,7 +59,7 @@ export function DocumentsClient() {
           setError(
             err instanceof ApiError
               ? `${err.code}: ${err.message}`
-              : "Could not load indexed documents. Verify the backend API is reachable."
+              : "Could not load indexed documents. Verify the backend API is reachable.",
           );
         }
       })
@@ -89,14 +92,14 @@ export function DocumentsClient() {
       setStatusNotice(
         res.deduplicated
           ? `Deduplicated "${res.document.filename}" via SHA-256 content hash (${res.document.chunk_count} existing chunks).`
-          : `Indexed "${res.document.filename}" (${res.document.page_count} pages, ${res.document.chunk_count} chunks).`
+          : `Indexed "${res.document.filename}" (${res.document.page_count} pages, ${res.document.chunk_count} chunks).`,
       );
       await loadDocuments();
     } catch (err) {
       setError(
         err instanceof ApiError
           ? `${err.code}: ${err.message}`
-          : "Document upload failed. Verify file format and retry."
+          : "Document upload failed. Verify file format and retry.",
       );
     } finally {
       setUploading(false);
@@ -111,6 +114,7 @@ export function DocumentsClient() {
     setStatusNotice(null);
     try {
       await deleteDocument(doc.id);
+      window.dispatchEvent(new Event("corpus-change"));
       setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
       setTotalChunks((prev) => Math.max(0, prev - doc.chunk_count));
       setStatusNotice(`Removed "${doc.filename}" and cascaded ${doc.chunk_count} chunks.`);
@@ -119,7 +123,7 @@ export function DocumentsClient() {
       setError(
         err instanceof ApiError
           ? `${err.code}: ${err.message}`
-          : "Failed to delete document. Retry in a moment."
+          : "Failed to delete document. Retry in a moment.",
       );
     } finally {
       setDeletingId(null);
@@ -191,20 +195,18 @@ export function DocumentsClient() {
   };
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-6 px-4 py-6 sm:px-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-hairline pb-4">
+    <div className="wrap space-y-6">
+      <div className="intro">
         <div>
-          <p className="instrument-label">Corpus ingestion &amp; index inventory</p>
-          <h1 className="mt-1 text-[21px] font-semibold tracking-tight text-ink">
-            Indexed documents
-          </h1>
+          <h1>Indexed documents</h1>
+          <p>Manage the sources used for retrieval and citations.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 font-mono text-[12px] tabular-nums text-ink-secondary">
           <span className="rounded-[2px] border border-hairline bg-surface px-2 py-0.5 text-ink">
             {documents.length} documents
           </span>
           <span className="rounded-[2px] border border-hairline bg-surface px-2 py-0.5">
-            {totalChunks} chunks (HNSW + GIN)
+            {totalChunks} chunks
           </span>
         </div>
       </div>
@@ -224,22 +226,26 @@ export function DocumentsClient() {
           void handleFile(dropped);
         }}
         className={[
-          "flex flex-wrap items-center justify-between gap-4 rounded-[4px] border border-dashed p-4 transition-colors duration-100",
+          "dropzone flex flex-wrap items-center justify-between gap-4 rounded-xl border border-dashed p-7 transition-colors duration-100",
           isDragging
             ? "border-signal bg-signal-subtle"
             : "border-hairline-strong bg-surface hover:border-signal/60",
         ].join(" ")}
       >
-        <div className="space-y-1">
-          <p className="text-[14px] font-medium text-ink">
-            {isDragging
-              ? "Drop PDF or Markdown file to index"
-              : "Drop or upload PDF / Markdown (max 10 MB)"}
-          </p>
-          <p className="text-[13px] text-ink-secondary">
-            Enforces strict magic-byte validation, structure-aware chunking (380-token target,
-            64-token overlap), and SHA-256 deduplication.
-          </p>
+        <div className="flex items-center gap-4">
+          <span className="file-mark">
+            <CloudUpload />
+          </span>
+          <div>
+            <p className="text-[16px] font-medium text-ink">
+              {isDragging
+                ? "Drop PDF or Markdown file to index"
+                : "Drop a PDF or Markdown file here"}
+            </p>
+            <p className="text-[13px] text-ink-secondary">
+              Up to 10 MB per file. Duplicate content is detected automatically.
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -276,11 +282,7 @@ export function DocumentsClient() {
           className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-err/40 bg-err-subtle px-4 py-2.5 text-[13px] text-err"
         >
           <span>{error}</span>
-          <button
-            type="button"
-            onClick={loadDocuments}
-            className="font-mono text-xs underline"
-          >
+          <button type="button" onClick={loadDocuments} className="font-mono text-xs underline">
             Retry
           </button>
         </div>
@@ -403,12 +405,12 @@ export function DocumentsClient() {
               <table className="w-full border-collapse text-left text-[13px]">
                 <thead>
                   <tr className="border-b border-hairline bg-surface-subtle">
-                    <th className="px-4 py-2.5 instrument-label">Document &amp; slug</th>
+                    <th className="px-4 py-2.5 instrument-label">Document</th>
                     <th className="px-3 py-2.5 instrument-label">Type</th>
                     <th className="px-3 py-2.5 text-right instrument-label">Pages</th>
                     <th className="px-3 py-2.5 text-right instrument-label">Chunks</th>
                     <th className="px-3 py-2.5 text-right instrument-label">Size</th>
-                    <th className="px-3 py-2.5 instrument-label">SHA-256 / model</th>
+                    <th className="px-3 py-2.5 instrument-label">Index details</th>
                     <th className="px-4 py-2.5 text-right instrument-label">Action</th>
                   </tr>
                 </thead>
@@ -417,47 +419,57 @@ export function DocumentsClient() {
                     const chunkShare =
                       totalChunks > 0 ? Math.max(4, (doc.chunk_count / totalChunks) * 100) : 0;
                     return (
-                      <tr key={doc.id} className="transition-colors duration-100 hover:bg-canvas/70">
-                        <td className="px-4 py-3 align-top">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-medium text-ink break-words">{doc.title}</span>
-                            {doc.is_builtin ? (
-                              <span className="rounded-[2px] border border-hairline bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-ink-secondary">
-                                seed corpus
-                              </span>
-                            ) : null}
+                      <tr
+                        key={doc.id}
+                        className="transition-colors duration-100 hover:bg-canvas/70"
+                      >
+                        <td className="px-4 py-3 align-middle">
+                          <div className="flex items-center gap-3">
+                            <span
+                              className={doc.source_type === "pdf" ? "file-mark pdf" : "file-mark"}
+                            >
+                              {doc.source_type === "pdf" ? (
+                                <FileText size={19} />
+                              ) : (
+                                <FileCode2 size={19} />
+                              )}
+                            </span>
+                            <div>
+                              <strong className="font-semibold">{doc.title}</strong>
+                              <p className="mt-1 text-xs text-ink-secondary break-all">
+                                {doc.filename}
+                              </p>
+                            </div>
                           </div>
-                          <p className="mt-0.5 font-mono text-xs text-ink-secondary break-all">
-                            {doc.doc_slug} · {doc.filename}
-                          </p>
                         </td>
-                        <td className="px-3 py-3 align-top font-mono text-xs uppercase tracking-wider text-ink-secondary">
+                        <td className="px-3 py-3 align-middle font-mono text-xs uppercase tracking-wider text-ink-secondary">
                           {doc.source_type}
                         </td>
-                        <td className="px-3 py-3 align-top text-right font-mono tabular-nums text-ink">
+                        <td className="px-3 py-3 align-middle text-right font-mono tabular-nums text-ink">
                           {doc.page_count}
                         </td>
-                        <td className="px-3 py-3 align-top text-right font-mono tabular-nums text-ink">
+                        <td className="px-3 py-3 align-middle text-right font-mono tabular-nums text-ink">
                           <div>{doc.chunk_count}</div>
                           <div
                             className="mt-1 ml-auto h-1 w-12 overflow-hidden rounded-[2px] bg-surface-subtle"
                             title={`${Math.round(chunkShare)}% of index`}
                             aria-hidden="true"
                           >
-                            <div
-                              className="h-full bg-signal"
-                              style={{ width: `${chunkShare}%` }}
-                            />
+                            <div className="h-full bg-signal" style={{ width: `${chunkShare}%` }} />
                           </div>
                         </td>
-                        <td className="px-3 py-3 align-top text-right font-mono tabular-nums text-ink-secondary whitespace-nowrap">
+                        <td className="px-3 py-3 align-middle text-right font-mono tabular-nums text-ink-secondary whitespace-nowrap">
                           {formatBytes(doc.byte_size)}
                         </td>
-                        <td className="px-3 py-3 align-top font-mono text-xs text-ink-secondary">
-                          <div>{formatShortHash(doc.content_hash)}</div>
-                          <div className="text-xs">{doc.embedding_model}</div>
+                        <td className="px-3 py-3 align-middle font-mono text-xs text-ink-secondary">
+                          <details className="max-w-44 break-all">
+                            <summary className="cursor-pointer text-signal">Metadata</summary>
+                            <p>Slug · {doc.doc_slug}</p>
+                            <p>SHA-256 · {doc.content_hash}</p>
+                            <p>Model · {doc.embedding_model}</p>
+                          </details>
                         </td>
-                        <td className="px-4 py-3 align-top text-right">
+                        <td className="px-4 py-3 align-middle text-right">
                           {renderActionControl(doc)}
                         </td>
                       </tr>
