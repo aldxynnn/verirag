@@ -1,9 +1,9 @@
 "use client";
 import { useState, useEffect, useRef, useMemo } from "react";
-import { get } from "idb-keyval";
+
 import { ArrowLeft, ArrowRight, MessageCircle, ScrollText, X } from "lucide-react";
 import type { DocumentItem } from "@/lib/types";
-import { API_BASE_URL, fetchPassages, type Passage } from "@/lib/api";
+import { request, API_BASE_URL, fetchPassages, type Passage } from "@/lib/api";
 import { citedPassage, highlights, type Reference } from "@/lib/reading";
 
 function PdfPage({ doc, page, quote }: { doc: DocumentItem; page: number; quote: string }) {
@@ -18,16 +18,12 @@ function PdfPage({ doc, page, quote }: { doc: DocumentItem; page: number; quote:
         "pdfjs-dist/build/pdf.worker.min.mjs",
         import.meta.url,
       ).toString();
-      const data = doc.is_builtin
-        ? await fetch(API_BASE_URL + "/api/documents/" + doc.id + "/sample-pdf").then((r) =>
-            r.arrayBuffer(),
-          )
-        : await get<ArrayBuffer>("pdf:" + doc.content_hash);
+      const response = await request(
+        API_BASE_URL + "/api/documents/" + doc.id + (doc.is_builtin ? "/sample-pdf" : "/original"),
+      );
+      if (!response.ok) throw new Error("PDF unavailable");
+      const data = await response.arrayBuffer();
       if (closed) return;
-      if (!data) {
-        setStatus("PDF asli tidak tersimpan di browser ini. Teks terindeks tersedia di bawah.");
-        return;
-      }
       const task = pdf.getDocument({ data });
       dispose = () => {
         void task.destroy();
@@ -89,8 +85,8 @@ export function Reader({
   doc: DocumentItem;
   source?: Reference;
   close: () => void;
-  ask: () => void;
-  summarize: () => void;
+  ask?: () => void;
+  summarize?: () => void;
 }) {
   const [page, setPage] = useState(source?.page ?? 1);
   const [passages, setPassages] = useState<Passage[]>([]);
@@ -127,16 +123,18 @@ export function Reader({
         </button>
       </h2>
       <h3>{doc.title}</h3>
-      <div className="reader-actions">
-        <button onClick={ask}>
-          <MessageCircle />
-          Tanya dokumen
-        </button>
-        <button onClick={summarize}>
-          <ScrollText />
-          Rangkum
-        </button>
-      </div>
+      {ask && summarize && (
+        <div className="reader-actions">
+          <button onClick={ask}>
+            <MessageCircle />
+            Tanya dokumen
+          </button>
+          <button onClick={summarize}>
+            <ScrollText />
+            Rangkum
+          </button>
+        </div>
+      )}
       <input
         type="search"
         placeholder="Cari dalam dokumen"

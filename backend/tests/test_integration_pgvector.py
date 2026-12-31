@@ -35,6 +35,7 @@ def _integration_settings() -> Settings:
         provider_mode="offline_test",
         gemini_api_key="",
         openapi_enabled=False,
+        audit_examples=False,
         auto_seed_corpus=True,
         corpus_dir=str(REPO_ROOT / "corpus"),
     )
@@ -61,6 +62,11 @@ async def live_client() -> AsyncIterator[AsyncClient]:
     async with app.router.lifespan_context(app):
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+            response = await client.post(
+                "/api/account/register",
+                json={"name": "tester", "password": "test-only-random-password"},
+            )
+            assert response.status_code == 200
             yield client
 
 
@@ -235,3 +241,82 @@ async def test_document_scope_and_reader(live_client: AsyncClient) -> None:
     assert chunks and all(chunk["document_id"] == doc["id"] for chunk in chunks)
     empty = await live_client.post("/api/query", json={**body, "document_ids": []})
     assert empty.status_code == 422
+
+
+@pytest.mark.integration
+async def test_separate_accounts(live_client: AsyncClient) -> None:
+    client = live_client
+    upload = await client.post(
+        "/api/documents",
+        files={"file": ("private.md", b"# Private policy\n\nAnnual leave is 12 days.")},
+    )
+    assert upload.status_code == 201
+    doc = upload.json()["document"]["id"]
+    auto = (await client.get("/api/audit")).json()["reports"][0]
+    assert auto["auto"] and auto["ids"] == [doc]
+    saved = await client.post("/api/account/workspace", json={"chats": ["private"]})
+    assert saved.status_code == 200
+    query = {"query": "How many days annual leave?", "document_ids": [doc], "stream": False}
+    trace = (await client.post("/api/query", json=query)).json()["request_id"]
+    old = client.cookies.get("verirag_sid")
+    assert (await client.post("/api/account/logout")).status_code == 200
+    client.cookies.set("verirag_sid", old)
+    assert (await client.get("/api/traces")).status_code == 401
+    client.cookies.clear()
+    assert (await client.get("/api/documents/" + doc + "/passages")).status_code == 404
+    assert (
+        await client.post(
+            "/api/account/register", json={"name": "other", "password": "fake-password-for-tests"}
+        )
+    ).status_code == 200
+    assert (await client.get("/api/account/workspace")).json() == {}
+    assert (await client.get("/api/audit")).json()["reports"] == []
+    assert (await client.get("/api/traces")).json()["total_count"] == 0
+    assert (await client.get("/api/traces/" + trace)).status_code == 404
+    assert (await client.get("/api/documents/" + doc + "/passages")).status_code == 404
+    assert (await client.delete("/api/documents/" + doc)).status_code == 404
+    assert (await client.post("/api/query", json=query)).status_code == 404
+    assert (await client.post("/api/audit/run", json={"ids": [doc]})).status_code == 404
+    second = await client.post(
+        "/api/documents",
+        files={"file": ("private.md", b"# Private policy\n\nAnnual leave is 12 days.")},
+    )
+    assert second.json()["document"]["id"] != doc
+
+
+@pytest.mark.integration
+async def test_audit_review_and_monitoring(live_client: AsyncClient) -> None:
+    client = live_client
+    keys = []
+    for days in [12, 14]:
+        body = f"# Kebijakan {days}\n\nKaryawan tetap mendapat cuti tahunan {days} hari kerja."
+        result = await client.post(
+            "/api/documents", files={"file": (f"cuti-{days}.md", body.encode())}
+        )
+        keys.append(result.json()["document"]["id"])
+    history = (await client.get("/api/audit")).json()
+    report = history["reports"][0]
+    assert report["auto"] and report["total"] == 1
+    finding = report["items"][0]
+    assert finding["kind"] == "Konflik"
+    assert {ref["doc"] for ref in finding["refs"]} == set(keys)
+    review = {"id": finding["id"], "status": "accepted", "note": "Diperiksa"}
+    assert (await client.post("/api/audit/review", json=review)).status_code == 200
+    claim = await client.post(
+        "/api/audit/run", json={"ids": keys, "mode": "claim", "claim": "Cuti tahunan 20 hari"}
+    )
+    assert claim.json()["items"][0]["kind"] == "Bertentangan"
+    compare = await client.post("/api/audit/run", json={"ids": keys, "mode": "compare"})
+    assert compare.json()["items"][0]["kind"] == "Diubah"
+    assert (await client.post("/api/audit/monitor", json={"enabled": False})).status_code == 200
+    assert (await client.post("/api/account/logout")).status_code == 200
+    assert (await client.get("/api/audit")).status_code == 401
+    assert (
+        await client.post(
+            "/api/account/login", json={"name": "tester", "password": "test-only-random-password"}
+        )
+    ).status_code == 200
+    saved = (await client.get("/api/audit")).json()
+    assert saved["reviews"][finding["id"]]["note"] == "Diperiksa"
+    assert not saved["monitor"]
+    assert len(saved["reports"]) == 4

@@ -15,6 +15,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     func,
@@ -31,14 +32,20 @@ class Document(Base):
     """Ingested PDF or Markdown source document with SHA-256 deduplication."""
 
     __tablename__ = "documents"
+    __table_args__ = (
+        Index("ix_documents_owner_hash", "owner_id", "content_hash", unique=True),
+        Index("ix_documents_owner_slug", "owner_id", "doc_slug", unique=True),
+    )
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("accounts.id"), index=True)
+    original: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    doc_slug: Mapped[str] = mapped_column(String(80), unique=True, nullable=False, index=True)
+    doc_slug: Mapped[str] = mapped_column(String(80), nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     filename: Mapped[str] = mapped_column(Text, nullable=False)
     source_type: Mapped[str] = mapped_column(String(16), nullable=False)  # "pdf" | "markdown"
     is_builtin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    content_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
     page_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     chunk_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -109,6 +116,7 @@ class QueryTrace(Base):
     """Per-request observability trace for /api/query and /api/extract."""
 
     __tablename__ = "query_traces"
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("accounts.id"), index=True)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     request_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
@@ -156,3 +164,21 @@ class EvalRun(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
     )
+
+
+class Account(Base):
+    __tablename__ = "accounts"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(48), unique=True)
+    password_hash: Mapped[str] = mapped_column(Text)
+    workspace: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    reviews: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    reports: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    monitor: Mapped[bool] = mapped_column(default=True)
+
+
+class LoginSession(Base):
+    __tablename__ = "login_sessions"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    expires: Mapped[datetime] = mapped_column(DateTime(timezone=True))

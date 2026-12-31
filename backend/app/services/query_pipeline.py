@@ -115,6 +115,7 @@ async def execute_grounded_query(
     *,
     query: str,
     document_ids: list[str] | None = None,
+    owner_id: uuid.UUID | None = None,
     retrieval_mode: RetrievalMode = "hybrid_rrf",
     top_k: int = 5,
     rerank: bool = True,
@@ -135,6 +136,7 @@ async def execute_grounded_query(
         )
         total_ms = round((time.perf_counter() - started) * 1000.0, 2)
         row = QueryTrace(
+            owner_id=owner_id,
             request_id=request_id,
             endpoint="query",
             query_text=query,
@@ -219,6 +221,7 @@ async def execute_grounded_query(
             embed_tokens=embed_res.total_tokens,
         )
         row = QueryTrace(
+            owner_id=owner_id,
             request_id=request_id,
             endpoint="query",
             query_text=query,
@@ -284,6 +287,7 @@ async def execute_grounded_query(
     )
 
     row = QueryTrace(
+        owner_id=owner_id,
         request_id=request_id,
         endpoint="query",
         query_text=query,
@@ -334,6 +338,7 @@ async def stream_grounded_query(
     *,
     query: str,
     document_ids: list[str] | None = None,
+    owner_id: uuid.UUID | None = None,
     retrieval_mode: RetrievalMode = "hybrid_rrf",
     top_k: int = 5,
     rerank: bool = True,
@@ -353,6 +358,7 @@ async def stream_grounded_query(
         )
         total_ms = round((time.perf_counter() - started) * 1000.0, 2)
         row = QueryTrace(
+            owner_id=owner_id,
             request_id=request_id,
             endpoint="query",
             query_text=query,
@@ -449,6 +455,7 @@ async def stream_grounded_query(
             embed_tokens=embed_res.total_tokens,
         )
         row = QueryTrace(
+            owner_id=owner_id,
             request_id=request_id,
             endpoint="query",
             query_text=query,
@@ -525,6 +532,7 @@ async def stream_grounded_query(
     )
 
     row = QueryTrace(
+        owner_id=owner_id,
         request_id=request_id,
         endpoint="query",
         query_text=query,

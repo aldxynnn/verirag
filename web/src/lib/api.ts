@@ -57,8 +57,31 @@ async function parseError(res: Response): Promise<ApiError> {
   return new ApiError(`Request failed with HTTP ${res.status}`, res.status);
 }
 
-async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+export type Identity = { id: string; name: string | null };
+let current = "";
+export async function request(url: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  if (current) headers.set("X-Workspace", current);
+  const result = await fetch(url, { ...init, credentials: "include", headers, cache: "no-store" });
+  if (result.status === 401 && current && current !== "demo" && !url.includes("/account/login"))
+    window.location.replace("/");
+  return result;
+}
+export async function who() {
+  const person = await fetchJson<Identity>("/api/account");
+  current = person.id;
+  return person;
+}
+export function post<T>(url: string, body: unknown) {
+  return fetchJson<T>(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    keepalive: url.endsWith("/workspace") && JSON.stringify(body).length < 25000,
+  });
+}
+export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await request(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
       Accept: "application/json",
@@ -83,7 +106,7 @@ export function fetchDocuments(): Promise<DocumentListResponse> {
 export async function uploadDocument(file: File): Promise<DocumentIngestResponse> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${API_BASE_URL}/api/documents`, {
+  const res = await request(`${API_BASE_URL}/api/documents`, {
     method: "POST",
     body: form,
   });
@@ -162,7 +185,7 @@ export async function streamGroundedQuery(
   callbacks: StreamQueryCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch(`${API_BASE_URL}/api/query`, {
+  const res = await request(`${API_BASE_URL}/api/query`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

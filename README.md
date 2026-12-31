@@ -1,19 +1,30 @@
-# VeriRAG — AI Document Intelligence Workspace
+# VeriRAG — AI Document Auditor
 
-VeriRAG helps teams and individual readers check policies, research notes and project plans. Ask a question in the Indonesian chat interface, select the documents to search, and open a numbered citation to read the passage in context.
+VeriRAG helps HR teams, contract reviewers and SOP authors spot conflicting rules, expired terms and differences between document versions. A reviewer can follow every finding back to the source passage, record a decision and print a report.
 
-![VeriRAG document workspace](docs/screenshots/workspace-id.png)
+![Indonesian audit dashboard](docs/screenshots/auditor-id.png)
 
-## Try the workspace locally
+## Try the auditor
 
-1. Start the backend and web app using the setup below. Open the home page and upload the Markdown files in [examples](examples). The examples are fictional and separate from the evaluation corpus.
-2. Ask **Berapa jatah cuti tahunan?** and click the first citation. Try **Rangkum dokumen** for a short list of source excerpts.
-3. Choose **Bandingkan**, then select the Loka project plan and meeting notes. Compare the launch dates and registration targets. Both columns link to the original text. [See the comparison](docs/screenshots/compare-id.png).
-4. Use **Developer** for the technical workbench, JSON extraction, full index and evaluation dashboard. These tools use the entire corpus.
+1. Open the local home page. The public demo runs a fresh scan over five fictional Indonesian HR documents. Select **Cuti tahunan** to compare the two policies, then open either citation to inspect the highlighted text.
+2. Choose **Verifikasi klaim** and enter *Karyawan berhak atas cuti tahunan 20 hari.* Try **Bandingkan versi** with the handbook first and the leave policy second.
+3. Use **Masuk** and **Daftar** to create a local username and password. Upload text-based PDF or Markdown files up to 10 MB each. **Pemantauan** runs a new local scan on each new upload while enabled.
+4. Select a finding, check the evidence, save a decision and use **Ekspor PDF** to open the browser print dialog. Choose Save as PDF. The report includes the full displayed audit, independent of the table filter.
+5. **Tanya dokumen** opens the [document chat](docs/screenshots/workspace-id.png) at `/chat`. The original workbench, extraction and benchmark views are under Developer.
 
-The workspace sends document IDs to both search engines. Summaries select representative sentences locally and comparisons pair excerpts by shared terms. In offline mode the answers are also extractive. Configure Gemini for generative Q&A.
+![Source comparison and human review](docs/screenshots/auditor-review-id.png)
 
-**Storage and privacy.** The server shares its document index and request traces across clients. Workspaces organize sources and do not enforce access control. Use non-sensitive examples on shared deployments. Chat history and folders are browser-local. The workspace caches uploaded PDF originals in IndexedDB for page rendering. Other browsers can still read indexed text. Only text-based PDF and Markdown files up to 10 MB are supported.
+## Access and data
+
+Use a dedicated PostgreSQL database and apply `alembic upgrade head` before starting the API. Keep web and API on the same site, including the same hostname locally. Set the exact web origin in `CORS_ALLOW_ORIGINS`. Production sessions require HTTPS. Local accounts use Argon2id password hashes and revocable HTTP-only session cookies with a 12-hour server expiration. There is no Google sign-in, password recovery or team sharing.
+
+Anyone who can reach the server can register. Guests can inspect built-in samples. Demo reviews are temporary. Documents, PDF originals, queries, traces, folders, reviews and the latest 20 audit reports are scoped to the account on the server. Server operators can access stored data. Sign out on a shared device. Deleting a source does not erase existing report excerpts, conversations or traces. Legacy private uploads and traces without an owner are excluded. Old browser history is not imported. Do not run legacy API versions against the new database.
+
+## Audit scope
+
+Local checks use deterministic sentence alignment, term overlap, numbers, negation and explicit expiry dates. The results are candidates for human review. The local comparison checks additions, deletions and changed sentences. The upload monitor does not poll external drives. Each audit accepts up to 100 documents, 3,000 chunks and 5,000 sentences. Version comparison accepts 1,200 sentences. A report retains the first 150 findings and shows the total.
+
+With Gemini configured, signed-in users can request semantic analysis for scans and claims. This sends selected content to Google. The backend validates evidence indices and displays source text directly. Gemini mode also uses external embeddings during ingestion and model calls during Q&A. Set `PROVIDER_MODE=offline_test` for the fully local preview. Scanned images need OCR before upload.
 
 ## Developer tools
 

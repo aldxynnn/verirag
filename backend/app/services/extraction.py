@@ -231,6 +231,8 @@ async def execute_structured_extraction(
     *,
     query: str,
     schema_name: SchemaName,
+    document_ids: list[str] | None = None,
+    owner_id: uuid.UUID | None = None,
     retrieval_mode: RetrievalMode = "hybrid_rrf",
     top_k: int = 5,
     rerank: bool = True,
@@ -245,6 +247,7 @@ async def execute_structured_extraction(
     if injection.detected:
         total_ms = round((time.perf_counter() - started) * 1000.0, 2)
         trace_row = QueryTrace(
+            owner_id=owner_id,
             request_id=request_id,
             endpoint="extract",
             query_text=query,
@@ -289,6 +292,7 @@ async def execute_structured_extraction(
     async with session_factory() as db:
         chunks = await retrieve_chunks(
             db,
+            document_ids=document_ids,
             query=query,
             query_vector=embed_res.vectors[0],
             mode=retrieval_mode,
@@ -316,6 +320,7 @@ async def execute_structured_extraction(
             embed_tokens=embed_res.total_tokens,
         )
         trace_row = QueryTrace(
+            owner_id=owner_id,
             request_id=request_id,
             endpoint="extract",
             query_text=query,
@@ -396,6 +401,7 @@ async def execute_structured_extraction(
     )
 
     trace_row = QueryTrace(
+        owner_id=owner_id,
         request_id=request_id,
         endpoint="extract",
         query_text=query,

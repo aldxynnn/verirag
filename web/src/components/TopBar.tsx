@@ -32,7 +32,7 @@ export function TopBar() {
   }, [theme]);
 
   useEffect(() => {
-    if (pathname === "/") return;
+    if (pathname === "/" || pathname === "/chat") return;
     let cancelled = false;
     const refresh = () =>
       fetchHealth()
@@ -55,7 +55,7 @@ export function TopBar() {
     };
   }, [pathname]);
 
-  if (pathname === "/") return null;
+  if (pathname === "/" || pathname === "/chat") return null;
   return (
     <header className="mast">
       <div className="wrap">

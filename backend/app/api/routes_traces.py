@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from sqlalchemy import case, func, select
 
+from app.api.accounts import Member
 from app.db.models import QueryTrace
 from app.schemas.api import TraceItem, TraceListResponse
 
@@ -44,13 +45,17 @@ def _to_trace_item(row: QueryTrace) -> TraceItem:
 @router.get("", response_model=TraceListResponse)
 async def list_traces(
     request: Request,
+    owner: Member,
     limit: int = Query(default=25, ge=1, le=50),
 ) -> TraceListResponse:
     session_factory = request.app.state.session_factory
     async with session_factory() as session:
         rows = (
             await session.scalars(
-                select(QueryTrace).order_by(QueryTrace.created_at.desc()).limit(limit)
+                select(QueryTrace)
+                .where(QueryTrace.owner_id == owner)
+                .order_by(QueryTrace.created_at.desc())
+                .limit(limit)
             )
         ).all()
         agg = (
@@ -62,7 +67,7 @@ async def list_traces(
                         func.sum(case((QueryTrace.injection_detected.is_(True), 1), else_=0)), 0
                     ),
                     func.coalesce(func.avg(QueryTrace.total_ms), 0.0),
-                )
+                ).where(QueryTrace.owner_id == owner)
             )
         ).one()
 
@@ -76,10 +81,14 @@ async def list_traces(
 
 
 @router.get("/{request_id}", response_model=TraceItem)
-async def get_trace(request_id: str, request: Request) -> TraceItem:
+async def get_trace(request_id: str, request: Request, owner: Member) -> TraceItem:
     session_factory = request.app.state.session_factory
     async with session_factory() as session:
-        row = await session.scalar(select(QueryTrace).where(QueryTrace.request_id == request_id))
+        row = await session.scalar(
+            select(QueryTrace)
+            .where(QueryTrace.owner_id == owner)
+            .where(QueryTrace.request_id == request_id)
+        )
     if row is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

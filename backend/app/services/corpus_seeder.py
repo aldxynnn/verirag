@@ -12,6 +12,7 @@ from app.config import Settings
 from app.providers.base import LLMProvider
 from app.services.ingestion import ingest_document
 
+SAMPLES = Path(__file__).resolve().parent.parent / "samples"
 logger = logging.getLogger(__name__)
 
 
@@ -34,6 +35,8 @@ async def seed_builtin_corpus(
     """Index all `.md` and `.pdf` files from `corpus/` idempotently via SHA-256 content_hash."""
     corpus_dir: Path = settings.corpus_path
     file_entries = await asyncio.to_thread(_discover_corpus_files, corpus_dir)
+    if settings.audit_examples:
+        file_entries += await asyncio.to_thread(_discover_corpus_files, SAMPLES)
     if not file_entries:
         logger.warning(
             "Corpus directory not found or empty; skipping seed",

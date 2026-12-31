@@ -27,12 +27,13 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.config import Settings  # noqa: E402
-from app.db.models import EvalRun  # noqa: E402
+from app.db.models import Document, EvalRun  # noqa: E402
 from app.db.session import build_engine, build_session_factory  # noqa: E402
 from app.providers.factory import create_provider  # noqa: E402
 from app.services.corpus_seeder import seed_builtin_corpus  # noqa: E402
 from app.services.query_pipeline import execute_grounded_query  # noqa: E402
 from app.services.retrieval import RetrievalMode  # noqa: E402
+from sqlalchemy import select  # noqa: E402
 
 
 def percentile(values: list[float], pct: float) -> float:
@@ -197,6 +198,15 @@ async def run_benchmark(
         # Ensure built-in corpus is indexed with the active embedding model
         await seed_builtin_corpus(session_factory, provider, settings)
 
+        # Evaluation artifacts are shared, so retrieve only the public benchmark corpus.
+        async with session_factory() as session:
+            public_docs = await session.scalars(
+                select(Document.id).where(
+                    Document.is_builtin, ~Document.filename.startswith("audit-")
+                )
+            )
+            benchmark_ids = [str(key) for key in public_docs]
+
         mode_results: dict[RetrievalMode, list[dict[str, Any]]] = {
             "vector_only": [],
             "hybrid_rrf": [],
@@ -211,6 +221,7 @@ async def run_benchmark(
                     provider,
                     settings,
                     query=case["query"],
+                    document_ids=benchmark_ids,
                     retrieval_mode=typed_mode,
                     top_k=top_k,
                     rerank=(typed_mode == "hybrid_rrf"),

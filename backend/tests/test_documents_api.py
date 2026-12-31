@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+from app.api.accounts import required
 from app.config import Settings
 from app.db.models import Document
 from app.main import create_app
@@ -54,6 +55,10 @@ def _app_with_session(session: _FakeSession) -> Any:
         settings=Settings(provider_mode="offline_test", gemini_api_key=""),
         seed_on_startup=False,
     )
+    owner = uuid.uuid4()
+    if session._doc is not None and not session._doc.is_builtin:
+        session._doc.owner_id=owner
+    app.dependency_overrides[required]=lambda:owner
     app.state.session_factory = lambda: session
     return app
 

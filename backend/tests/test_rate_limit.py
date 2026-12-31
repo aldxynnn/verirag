@@ -85,8 +85,8 @@ async def test_spoofed_leftmost_xff_cannot_bypass_rate_limit() -> None:
             headers={"X-Forwarded-For": "10.0.0.3, 203.0.113.99"},
         )
 
-    assert r1.status_code == 400
-    assert r2.status_code == 400
+    assert r1.status_code == 401
+    assert r2.status_code == 401
     assert r3.status_code == 429
     assert r3.json()["error"]["code"] == "ERR_RATE_4291"
 
@@ -109,7 +109,7 @@ async def test_rate_limit_429_preserves_cors_headers() -> None:
                 "/api/documents/not-a-uuid",
                 headers={"Origin": allowed_origin, "X-Forwarded-For": "203.0.113.42"},
             )
-            assert ok_resp.status_code == 400
+            assert ok_resp.status_code == 401
             assert ok_resp.headers.get("access-control-allow-origin") == allowed_origin
 
         limited = await client.delete(

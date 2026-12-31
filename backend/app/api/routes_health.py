@@ -43,8 +43,20 @@ async def health_check(request: Request) -> JSONResponse:
                 pgvector_enabled = True
                 pgvector_version = str(ext_row[0])
 
-            doc_count = int((await session.scalar(select(func.count(Document.id)))) or 0)
-            chunk_count = int((await session.scalar(select(func.count(DocumentChunk.id)))) or 0)
+            doc_count = int(
+                (await session.scalar(select(func.count(Document.id)).where(Document.is_builtin)))
+                or 0
+            )
+            chunk_count = int(
+                (
+                    await session.scalar(
+                        select(func.count(DocumentChunk.id))
+                        .join(Document)
+                        .where(Document.is_builtin)
+                    )
+                )
+                or 0
+            )
     except Exception:
         pg_latency_ms = round((time.perf_counter() - started) * 1000.0, 2)
 

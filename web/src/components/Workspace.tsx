@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { del, set } from "idb-keyval";
+
 import {
   ArrowUp,
   ArrowUpRight,
@@ -36,6 +36,8 @@ import {
   CheckCheck,
 } from "lucide-react";
 import {
+  fetchJson,
+  post,
   fetchDocuments,
   fetchHealth,
   uploadDocument,
@@ -70,7 +72,7 @@ type Panel =
   | "compare"
   | "delete"
   | "removeFolder";
-const key = "verirag.workspace.v1";
+
 const examples = [
   { name: "Kebijakan & prosedur", match: /policy|checklist|runbook|panduan-cuti/ },
   { name: "Proyek Loka", match: /-loka/ },
@@ -178,6 +180,8 @@ export function Workspace() {
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [folders, setFolders] = useState<Collection[]>([]);
   const [chats, setChats] = useState<Chat[]>([]);
+  const initialized = useRef(false);
+  const writes = useRef(Promise.resolve());
   const [ready, setReady] = useState(false);
   const [folder, setFolder] = useState("");
   const [selection, setSelection] = useState<string[] | null>(null);
@@ -214,13 +218,18 @@ export function Workspace() {
   useEffect(() => {
     let live = true;
 
-    Promise.all([fetchDocuments(), fetchHealth()])
-      .then(([data, health]) => {
+    Promise.all([
+      fetchDocuments(),
+      fetchHealth(),
+      fetchJson<{ chats?: Chat[]; folders?: Collection[] }>("/api/account/workspace"),
+    ])
+      .then(([data, health, saved]) => {
         if (!live) return;
+        const mine = data.documents.filter((d) => !d.is_builtin);
+        if (mine.length) setSelection(mine.map((d) => d.id));
         setDocs([...data.documents].sort((a, b) => b.created_at.localeCompare(a.created_at)));
         setOffline(health.provider !== "gemini");
         try {
-          const saved = JSON.parse(localStorage.getItem(key) ?? "null");
           setChats(saved?.chats ?? []);
           setFolders(
             saved?.folders ??
@@ -247,11 +256,15 @@ export function Workspace() {
   }, []);
   useEffect(() => {
     if (!ready) return;
-    try {
-      localStorage.setItem(key, JSON.stringify({ chats, folders }));
-    } catch {
-      setTimeout(() => setNotice("Penyimpanan penuh. Perubahan hanya berlaku di tab ini."), 0);
+    if (!initialized.current) {
+      initialized.current = true;
+      return;
     }
+    writes.current = writes.current
+      .then(async () => {
+        await post("/api/account/workspace", { chats, folders });
+      })
+      .catch(() => setNotice("Gagal menyimpan riwayat. Periksa koneksi."));
   }, [ready, chats, folders]);
   useEffect(() => {
     if (panel) dialog.current?.showModal();
@@ -323,7 +336,7 @@ export function Workspace() {
     setPanel(null);
     const added: DocumentItem[] = [];
     const failed: string[] = [];
-    let missing = false;
+
     for (const file of files) {
       try {
         if (!/\.(pdf|md|markdown)$/i.test(file.name) || file.size > 10485760) {
@@ -332,10 +345,6 @@ export function Workspace() {
         }
         const { document: d } = await uploadDocument(file);
         added.push(d);
-        if (d.source_type === "pdf" && !d.is_builtin)
-          await set("pdf:" + d.content_hash, await file.arrayBuffer()).catch(() => {
-            missing = true;
-          });
       } catch {
         failed.push(file.name);
       }
@@ -351,9 +360,7 @@ export function Workspace() {
     setNotice(
       failed.length
         ? "Gagal mengunggah " + failed.join(", ")
-        : missing
-          ? "Teks siap digunakan. PDF asli gagal disimpan di browser."
-          : "Dokumen siap ditanya. Sumber diperbarui.",
+        : "Dokumen siap ditanya. Sumber diperbarui.",
     );
     setBusy(false);
   }
@@ -361,7 +368,7 @@ export function Workspace() {
     setBusy(true);
     try {
       await deleteDocument(item.id);
-      await del("pdf:" + item.content_hash).catch(() => {});
+
       setDocs(docs.filter((d) => d.id !== item.id));
       setFolders(folders.map((f) => ({ ...f, docs: f.docs.filter((id) => id !== item.id) })));
       show("library");
@@ -693,12 +700,14 @@ export function Workspace() {
       )}
       <aside className="rail">
         <div className="rail-logo">
-          <svg width="32" height="30" viewBox="0 0 34 32" aria-hidden="true">
-            <path fill="#a894ff" d="M0 3h10l9 17-4 9z" />
-            <path fill="#6744ef" d="M14 29 27 3h7L21 29z" />
-            <path fill="#7857f9" d="M14 3h9l-4.5 9z" />
-          </svg>
-          VeriRAG
+          <Link href="/" title="Pusat audit">
+            <svg width="34" height="32" viewBox="0 0 34 32" aria-hidden="true">
+              <path fill="#a894ff" d="M0 3h10l9 17-4 9z" />
+              <path fill="#6744ef" d="M14 29 27 3h7L21 29z" />
+              <path fill="#7857f9" d="M14 3h9l-4.5 9z" />
+            </svg>
+            VeriRAG
+          </Link>
           <button className="mobile-only" onClick={() => setMobile(false)} aria-label="Tutup">
             <X />
           </button>
@@ -768,6 +777,10 @@ export function Workspace() {
           ))}
         </div>
         <div className="rail-bottom">
+          <Link href="/" className="p-3">
+            <CheckCheck />
+            Pusat audit
+          </Link>
           <button onClick={() => show("developer")}>
             <CodeXml />
             Developer
@@ -1011,9 +1024,9 @@ export function Workspace() {
             </p>
             <h3>Penyimpanan</h3>
             <p>
-              Ruang kerja, riwayat obrolan, dan salinan PDF disimpan di browser ini. Server
-              menyimpan teks dokumen dan catatan permintaan. Semua pengguna server berbagi pustaka.
-              Menghapus obrolan di browser tidak menghapus catatan server.
+              Dokumen pribadi, obrolan, dan catatan permintaan tersimpan di server untuk akunmu.
+              Contoh bawaan dapat dibaca semua orang. Menghapus obrolan tidak menghapus catatan
+              teknis.
             </p>
           </>
         )}
@@ -1038,7 +1051,7 @@ export function Workspace() {
                   <button
                     aria-label="Hapus obrolan"
                     onClick={() => {
-                      if (confirm("Hapus obrolan dari browser ini?")) {
+                      if (confirm("Hapus obrolan dari akun ini?")) {
                         setChats(chats.filter((v) => v.id !== c.id));
                         if (active === c.id) start();
                       }
@@ -1053,7 +1066,7 @@ export function Workspace() {
         {panel === "delete" && doc && (
           <>
             <p>
-              {doc.title} akan dihapus dari pustaka bersama dan semua ruang kerja. Kutipan lama di
+              {doc.title} akan dihapus dari pustaka akunmu dan semua ruang kerja. Kutipan lama di
               riwayat tetap tersimpan.
             </p>
             <button className="danger" onClick={() => void removeDoc(doc)}>

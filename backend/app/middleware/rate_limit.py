@@ -102,7 +102,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return None
         if path in {"/api/query", "/api/extract"} and method == "POST":
             return ("RL-TIER-A", self._query_rpm)
-        if path.startswith("/api/documents") and method in {"POST", "DELETE"}:
+        if path.startswith(("/api/documents","/api/account/login","/api/account/register","/api/audit/run")) and method in {"POST", "DELETE"}:
             return ("RL-TIER-B", self._mutation_rpm)
         return ("RL-TIER-C", self._read_rpm)
 

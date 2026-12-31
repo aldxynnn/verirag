@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 
+from app.api.accounts import Member, Visitor, visible
+from app.api.routes_audit import monitor_upload
 from app.db.models import Document, DocumentChunk
 from app.providers.gemini import GeminiProviderError
 from app.schemas.api import (
@@ -39,12 +41,14 @@ def _to_doc_item(doc: Document) -> DocumentItem:
 
 
 @router.get("", response_model=DocumentListResponse)
-async def list_documents(request: Request) -> DocumentListResponse:
+async def list_documents(request: Request, owner: Visitor) -> DocumentListResponse:
     session_factory = request.app.state.session_factory
     async with session_factory() as session:
         rows = (
             await session.scalars(
-                select(Document).order_by(Document.is_builtin.desc(), Document.created_at.desc())
+                select(Document)
+                .where(visible(owner))
+                .order_by(Document.is_builtin.desc(), Document.created_at.desc())
             )
         ).all()
     items = [_to_doc_item(row) for row in rows]
@@ -58,6 +62,7 @@ async def list_documents(request: Request) -> DocumentListResponse:
 @router.post("", response_model=DocumentIngestResponse, status_code=status.HTTP_201_CREATED)
 async def upload_document(
     request: Request,
+    owner: Member,
     file: UploadFile = File(...),
 ) -> DocumentIngestResponse:
     settings = request.app.state.settings
@@ -78,6 +83,7 @@ async def upload_document(
                 raw_bytes=raw_bytes,
                 max_bytes=max_bytes,
                 is_builtin=False,
+                owner_id=owner,
             )
     except DocumentValidationError as exc:
         raise HTTPException(
@@ -90,6 +96,8 @@ async def upload_document(
             detail={"code": "ERR_PROVIDER_5020", "message": str(exc)},
         ) from exc
 
+    if not outcome.deduplicated:
+        await monitor_upload(request, owner)
     return DocumentIngestResponse(
         document=_to_doc_item(outcome.document),
         deduplicated=outcome.deduplicated,
@@ -98,7 +106,9 @@ async def upload_document(
 
 
 @router.delete("/{document_id}", response_model=DocumentDeleteResponse)
-async def delete_document(document_id: str, request: Request) -> DocumentDeleteResponse:
+async def delete_document(
+    document_id: str, request: Request, owner: Member
+) -> DocumentDeleteResponse:
     try:
         parsed_id = uuid.UUID(document_id)
     except ValueError as exc:
@@ -110,7 +120,7 @@ async def delete_document(document_id: str, request: Request) -> DocumentDeleteR
     session_factory = request.app.state.session_factory
     async with session_factory() as session:
         doc = await session.get(Document, parsed_id)
-        if doc is None:
+        if doc is None or (not doc.is_builtin and doc.owner_id != owner):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail={"code": "ERR_NOT_FOUND", "message": "Document not found."},
@@ -131,7 +141,9 @@ async def delete_document(document_id: str, request: Request) -> DocumentDeleteR
 
 
 @router.get("/{document_id}/passages")
-async def read_passages(document_id: uuid.UUID, request: Request) -> list[dict[str, str | int]]:
+async def read_passages(
+    document_id: uuid.UUID, request: Request, owner: Visitor
+) -> list[dict[str, str | int]]:
     async with request.app.state.session_factory() as session:
         rows = (
             await session.execute(
@@ -141,7 +153,8 @@ async def read_passages(document_id: uuid.UUID, request: Request) -> list[dict[s
                     DocumentChunk.section,
                     DocumentChunk.content,
                 )
-                .where(DocumentChunk.document_id == document_id)
+                .join(Document, Document.id == DocumentChunk.document_id)
+                .where(DocumentChunk.document_id == document_id, visible(owner))
                 .order_by(DocumentChunk.chunk_index)
             )
         ).all()
@@ -154,7 +167,7 @@ async def read_passages(document_id: uuid.UUID, request: Request) -> list[dict[s
 
 
 @router.get("/{document_id}/sample-pdf")
-async def sample_pdf(document_id: uuid.UUID, request: Request) -> FileResponse:
+async def sample_pdf(document_id: uuid.UUID, request: Request, owner: Visitor) -> FileResponse:
     async with request.app.state.session_factory() as session:
         doc = await session.get(Document, document_id)
         if doc and doc.is_builtin and doc.source_type == "pdf":
@@ -163,3 +176,16 @@ async def sample_pdf(document_id: uuid.UUID, request: Request) -> FileResponse:
             if path.parent == root and path.is_file() and path.suffix.lower() == ".pdf":
                 return FileResponse(path, media_type="application/pdf")
     raise HTTPException(status_code=404, detail="Sample PDF unavailable.")
+
+
+@router.get("/{document_id}/original")
+async def original(document_id: uuid.UUID, request: Request, owner: Member) -> Response:
+    async with request.app.state.session_factory() as db:
+        data = await db.scalar(
+            select(Document.original).where(Document.id == document_id, Document.owner_id == owner)
+        )
+    if not data:
+        raise HTTPException(404, "PDF tidak tersedia.")
+    return Response(
+        data, media_type="application/octet-stream", headers={"Content-Disposition": "attachment"}
+    )

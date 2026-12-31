@@ -959,3 +959,5 @@ main:has(.studio) {
     border-top: 3px solid var(--lav);
   }
 }
+
+.rail-bottom a { height: 44px; }

@@ -7,6 +7,7 @@ import io
 import logging
 import re
 import unicodedata
+import uuid
 from dataclasses import dataclass
 from typing import Literal
 
@@ -338,11 +339,18 @@ def compute_content_hash(raw_bytes: bytes, source_type: SourceType) -> str:
     return hashlib.sha256(raw_bytes).hexdigest()
 
 
-async def _allocate_unique_slug(session: AsyncSession, base_slug: str) -> str:
+async def _allocate_unique_slug(
+    session: AsyncSession, base_slug: str, owner_id: uuid.UUID | None
+) -> str:
     candidate = base_slug
     suffix = 2
     while True:
-        existing = await session.scalar(select(Document.id).where(Document.doc_slug == candidate))
+        existing = await session.scalar(
+            select(Document.id).where(
+                Document.doc_slug == candidate,
+                (Document.owner_id == owner_id) | Document.is_builtin,
+            )
+        )
         if existing is None:
             return candidate
         candidate = f"{base_slug[:70]}-{suffix}"
@@ -357,13 +365,18 @@ async def ingest_document(
     raw_bytes: bytes,
     max_bytes: int = 10 * 1024 * 1024,
     is_builtin: bool = False,
+    owner_id: uuid.UUID | None = None,
 ) -> IngestOutcome:
     """Validate, parse, chunk, embed, and persist a PDF or Markdown document."""
     safe_name, source_type = validate_upload(filename, raw_bytes, max_bytes=max_bytes)
     content_hash = compute_content_hash(raw_bytes, source_type)
 
     existing_doc = await session.scalar(
-        select(Document).where(Document.content_hash == content_hash)
+        select(Document).where(
+            Document.content_hash == content_hash,
+            Document.owner_id == owner_id,
+            Document.is_builtin == is_builtin,
+        )
     )
     if existing_doc is not None:
         if existing_doc.embedding_model == provider.embedding_model:
@@ -403,8 +416,10 @@ async def ingest_document(
     embed_inputs = [f"{title} | {draft.section}\n{draft.content}" for draft in drafts]
     embed_res = await provider.embed_texts(embed_inputs, task_type="RETRIEVAL_DOCUMENT")
 
-    doc_slug = await _allocate_unique_slug(session, make_doc_slug(safe_name))
+    doc_slug = await _allocate_unique_slug(session, make_doc_slug(safe_name), owner_id)
     document = Document(
+        owner_id=owner_id,
+        original=raw_bytes if source_type == "pdf" and owner_id else None,
         doc_slug=doc_slug,
         title=title,
         filename=safe_name,

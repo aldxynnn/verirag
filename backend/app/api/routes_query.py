@@ -9,6 +9,8 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from app.api.accounts import Member
+from app.api.accounts import scope as allowed_docs
 from app.providers.gemini import GeminiProviderError
 from app.schemas.api import ExtractRequest, ExtractResponse, QueryRequest, QueryResponse
 from app.services.extraction import StructuredExtractionError, execute_structured_extraction
@@ -19,12 +21,14 @@ router = APIRouter(prefix="/api", tags=["rag"])
 
 
 @router.post("/query", response_model=None)
-async def query_rag(body: QueryRequest, request: Request) -> StreamingResponse | JSONResponse:
+async def query_rag(
+    body: QueryRequest, request: Request, owner: Member
+) -> StreamingResponse | JSONResponse:
     settings = request.app.state.settings
     provider = request.app.state.provider
     session_factory = request.app.state.session_factory
 
-    scope = [str(key) for key in body.document_ids] if body.document_ids else None
+    scope = await allowed_docs(request, owner, body.document_ids)
     if body.stream:
 
         async def safe_stream() -> AsyncIterator[str]:
@@ -34,6 +38,7 @@ async def query_rag(body: QueryRequest, request: Request) -> StreamingResponse |
                     provider,
                     settings,
                     document_ids=scope,
+                    owner_id=owner,
                     query=body.query,
                     retrieval_mode=body.retrieval_mode,
                     top_k=body.top_k,
@@ -75,6 +80,7 @@ async def query_rag(body: QueryRequest, request: Request) -> StreamingResponse |
             rerank=body.rerank,
             model_tier=body.model_tier,
             document_ids=scope,
+            owner_id=owner,
         )
     except GeminiProviderError as exc:
         raise HTTPException(
@@ -102,7 +108,9 @@ async def query_rag(body: QueryRequest, request: Request) -> StreamingResponse |
 
 
 @router.post("/extract", response_model=ExtractResponse)
-async def extract_structured(body: ExtractRequest, request: Request) -> ExtractResponse:
+async def extract_structured(
+    body: ExtractRequest, request: Request, owner: Member
+) -> ExtractResponse:
     settings = request.app.state.settings
     provider = request.app.state.provider
     session_factory = request.app.state.session_factory
@@ -114,6 +122,8 @@ async def extract_structured(body: ExtractRequest, request: Request) -> ExtractR
             settings,
             query=body.query,
             schema_name=body.schema_name,
+            document_ids=await allowed_docs(request, owner),
+            owner_id=owner,
             retrieval_mode=body.retrieval_mode,
             top_k=body.top_k,
             rerank=body.rerank,

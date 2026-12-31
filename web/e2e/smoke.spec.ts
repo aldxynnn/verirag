@@ -1,5 +1,20 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/account", (route) =>
+    route.fulfill({ json: { id: "demo-identity", name: "tester" } }),
+  );
+  await page.route("**/api/traces?*", (route) => route.fulfill({ json: { traces: [] } }));
+  await page.route("**/api/health", (route) =>
+    route.fulfill({
+      json: { provider: "offline_deterministic", status: "ok", documents_count: 0 },
+    }),
+  );
+  await page.route("**/api/documents", (route) =>
+    route.fulfill({ json: { documents: [], total_documents: 0, total_chunks: 0 } }),
+  );
+  await page.route("**/api/evals/latest", (route) => route.fulfill({ json: { available: false } }));
+});
 test.describe("VeriRAG smoke, CSP & responsive checks", () => {
   test("renders all 3 views with strict CSP header and zero console/page errors", async ({
     page,
@@ -97,8 +112,14 @@ test("workspace scopes questions and opens cited passages on mobile", async ({ p
   };
   const sentence = "Setiap karyawan mendapatkan jatah cuti 12 hari.";
   const citation_key = "panduan-cuti:p.1";
+  let workspace: unknown = {};
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/api/account/workspace") {
+      if (route.request().method() === "POST") workspace = route.request().postDataJSON();
+      return route.fulfill({ json: workspace });
+    }
+    if (path === "/api/account") return route.fallback();
     if (path === "/api/health")
       return route.fulfill({ json: { status: "ok", provider: "offline_deterministic" } });
     if (path === "/api/documents")
@@ -143,7 +164,7 @@ test("workspace scopes questions and opens cited passages on mobile", async ({ p
     return route.abort();
   });
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/");
+  await page.goto("/chat");
   await expect(page.getByRole("heading", { name: "Tanya dokumenmu" })).toBeVisible();
   await page.getByText("2 sumber").click();
   await page.getByRole("checkbox", { name: /Catatan rapat/ }).uncheck();
@@ -158,4 +179,66 @@ test("workspace scopes questions and opens cited passages on mobile", async ({ p
   await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByText("Berapa jatah cuti?").click();
   await expect(page.locator(".footnote")).toBeVisible();
+});
+
+test("auditor demo opens both sources and records a review", async ({ page }) => {
+  const docs = [1, 2].map((n) => ({
+    id: String(n),
+    title: "Aturan " + n,
+    filename: "audit-" + n + ".md",
+    is_builtin: true,
+    source_type: "markdown",
+    page_count: 1,
+  }));
+  const refs = docs.map((d, i) => ({
+    doc: d.id,
+    title: d.title,
+    page: 1,
+    passage: d.id,
+    quote: "Cuti tahunan " + (12 + 2 * i) + " hari.",
+  }));
+  const item = {
+    id: "a",
+    title: "Cuti tahunan",
+    level: "Tinggi",
+    kind: "Konflik",
+    refs,
+    detail: "12 hari ↔ 14 hari",
+  };
+  await page.route("**/api/account", (r) => r.fulfill({ json: { id: "demo", name: null } }));
+  await page.route("**/api/documents", (r) => r.fulfill({ json: { documents: docs } }));
+  await page.route("**/api/audit/run", (r) =>
+    r.fulfill({
+      json: {
+        id: "r",
+        mode: "scan",
+        ids: ["1", "2"],
+        total: 1,
+        items: [item],
+        created: new Date().toISOString(),
+        count: 2,
+      },
+    }),
+  );
+  await page.route("**/api/documents/2/passages", (r) =>
+    r.fulfill({ json: [{ id: "2", page: 1, section: "Cuti", text: refs[1]!.quote }] }),
+  );
+  await page.goto("/");
+  await page.getByText("Cuti tahunan", { exact: true }).click();
+  await expect(page.locator(".a-evidence")).toHaveCount(2);
+  await page.locator(".a-evidence").last().click();
+  await expect(page.locator(".reading mark")).toHaveText(refs[1]!.quote);
+  await page.getByText("Kembali ke temuan").click();
+  await page.locator("select").selectOption("accepted");
+  await page.getByRole("button", { name: "Simpan tinjauan" }).click();
+  await expect(page.locator(".a-status")).toHaveText("Dikonfirmasi");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".print-report article")).toBeVisible();
+  await expect(page.locator(".print-report")).toContainText("Dikonfirmasi");
+  await expect(page.locator(".a-sidebar")).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.getByRole("button", { name: "Masuk", exact: true }).click();
+  await expect(page.getByText("Belum punya akun? Daftar")).toBeVisible();
 });

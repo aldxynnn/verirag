@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     max_upload_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
 
     # Seed & Evaluation files
+    audit_examples: bool = Field(default=True)
     auto_seed_corpus: bool = Field(default=True)
     corpus_dir: str = Field(default="../corpus")
     eval_results_path: str = Field(default="../evals/results/latest_benchmark.json")

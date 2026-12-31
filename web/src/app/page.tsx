@@ -1,5 +1,4 @@
-import { Workspace } from "@/components/Workspace";
-
+import { Auditor } from "@/components/Auditor";
 export default function Home() {
-  return <Workspace />;
+  return <Auditor />;
 }
