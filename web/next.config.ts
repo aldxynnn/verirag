@@ -33,6 +33,12 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   ...(process.env.VERIRAG_STANDALONE === "1" ? { output: "standalone" as const } : {}),
   outputFileTracingRoot: path.join(__dirname),
+  // Keep the session cookie first-party when the API and web host use different domains.
+  async rewrites() {
+    return apiOrigin.startsWith("https://")
+      ? [{ source: "/api/:path*", destination: `${apiOrigin}/api/:path*` }]
+      : [];
+  },
   async headers() {
     return [
       {

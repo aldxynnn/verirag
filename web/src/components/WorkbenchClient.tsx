@@ -225,7 +225,7 @@ export function WorkbenchClient() {
             setErrorMessage(
               err instanceof ApiError
                 ? `${err.code}: ${err.message}`
-                : "Backend API is unreachable. Verify the server is running and retry.",
+                : "The service is unavailable. Try again in a moment.",
             );
           }
         } finally {

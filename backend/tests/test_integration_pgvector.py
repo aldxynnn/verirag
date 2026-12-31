@@ -1,8 +1,7 @@
 """Real integration tests against PostgreSQL 17 + pgvector (HNSW + GIN tsvector).
 
 Runs in CI against the `pgvector/pgvector:pg17` service container and locally
-against `docker compose up postgres`. Skips cleanly only when `RUN_INTEGRATION_TESTS`
-is not set and Postgres is unreachable.
+against `docker compose up postgres`. Requires a disposable TEST_DATABASE_URL with a _test or _tests database name.
 """
 
 from __future__ import annotations
@@ -23,13 +22,15 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def _integration_settings() -> Settings:
-    db_url = os.getenv(
-        "TEST_DATABASE_URL",
-        os.getenv(
-            "DATABASE_URL",
-            "postgresql+asyncpg://verirag:verirag_dev_password@localhost:5435/verirag",
-        ),
-    )
+    db_url = os.getenv("TEST_DATABASE_URL")
+    if not db_url:
+        if os.getenv("RUN_INTEGRATION_TESTS") == "1":
+            pytest.fail("Set TEST_DATABASE_URL to a disposable test database")
+        pytest.skip("No dedicated test database")
+    from sqlalchemy.engine import make_url
+
+    if not (make_url(db_url).database or "").endswith(("_test", "_tests")):
+        pytest.fail("Integration tests require a database ending in _test or _tests")
     return Settings(
         database_url=db_url,
         provider_mode="offline_test",
@@ -259,6 +260,7 @@ async def test_separate_accounts(live_client: AsyncClient) -> None:
     query = {"query": "How many days annual leave?", "document_ids": [doc], "stream": False}
     trace = (await client.post("/api/query", json=query)).json()["request_id"]
     old = client.cookies.get("verirag_sid")
+    assert old
     assert (await client.post("/api/account/logout")).status_code == 200
     client.cookies.set("verirag_sid", old)
     assert (await client.get("/api/traces")).status_code == 401
@@ -320,3 +322,35 @@ async def test_audit_review_and_monitoring(live_client: AsyncClient) -> None:
     assert saved["reviews"][finding["id"]]["note"] == "Diperiksa"
     assert not saved["monitor"]
     assert len(saved["reports"]) == 4
+
+
+@pytest.mark.integration
+async def test_gemini_outage_labels_text_results(
+    live_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from app.providers.offline import DeterministicOfflineProvider
+
+    upload = await live_client.post(
+        "/api/documents",
+        files={"file": ("cuti.md", b"# Cuti\n\nJatah cuti tahunan selama 12 hari.")},
+    )
+    doc = upload.json()["document"]["id"]
+    monkeypatch.setattr(DeterministicOfflineProvider, "provider_name", "gemini")
+    monkeypatch.setattr(
+        "app.api.routes_audit.semantic", AsyncMock(side_effect=RuntimeError("Unavailable"))
+    )
+    response = await live_client.post(
+        "/api/audit/run",
+        json={
+            "mode": "claim",
+            "ids": [doc],
+            "claim": "Jatah cuti tahunan selama 14 hari.",
+            "ai": True,
+        },
+    )
+    assert response.status_code == 200
+    report = response.json()
+    assert report["fallback"] and not report["ai"]
+    assert report["items"][0]["kind"] == "Bertentangan"

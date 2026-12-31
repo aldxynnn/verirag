@@ -90,11 +90,12 @@ main:has(.studio) {
 .studio .new-chat:hover {
   filter: brightness(1.08);
 }
+.rail-scroll::-webkit-scrollbar { display: none; }
 .rail-scroll {
   overflow-y: auto;
   overflow-x: hidden;
   flex: 1;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   padding-bottom: 20px;
 }
 .rail-label {

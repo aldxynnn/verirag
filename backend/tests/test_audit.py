@@ -1,4 +1,5 @@
-from app.services.auditor import Line, changes, scan
+import pytest
+from app.services.auditor import Line, changes, combined_scan, parse_verdict, scan
 
 
 def line(doc: str, text: str) -> Line:
@@ -31,3 +32,20 @@ def test_claim_and_change() -> None:
     assert changes([x], [])[0]["kind"] == "Dihapus"
     assert changes([], [y])[0]["kind"] == "Ditambahkan"
     assert not changes([x], [x])
+
+
+def test_gemini_citations_and_duplicate_conflicts() -> None:
+    lines = [
+        line("a", "Jatah cuti tahunan selama 12 hari."),
+        line("b", "Jatah cuti tahunan selama 14 hari."),
+    ]
+    assert len(combined_scan(lines, [])) == 1
+    rows = parse_verdict(
+        '{"items":[{"kind":"Konflik","title":"Cuti","detail":"Beda","indices":[1,0]}]}', lines, ""
+    )
+    assert rows[0]["refs"][0]["quote"] == lines[1].quote
+    assert len(combined_scan(lines, rows)) == 1
+    with pytest.raises(ValueError):
+        parse_verdict('{"items":[{"kind":"Konflik","indices":[0,99]}]}', lines, "")
+    with pytest.raises(ValueError):
+        parse_verdict('{"items":[{"kind":"Didukung","indices":[-1]}]}', lines, "Cuti 30 hari")

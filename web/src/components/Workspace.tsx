@@ -536,7 +536,7 @@ export function Workspace() {
     folder: editing ? "Edit ruang kerja" : "Ruang kerja baru",
     summary: "Rangkum dokumen",
     compare: "Bandingkan dua dokumen",
-    developer: "Developer",
+    developer: "Alat teknis",
     help: "Cara menggunakan VeriRAG",
     delete: "Hapus dokumen?",
     removeFolder: "Hapus ruang kerja?",
@@ -783,7 +783,7 @@ export function Workspace() {
           </Link>
           <button onClick={() => show("developer")}>
             <CodeXml />
-            Developer
+            Alat teknis
             <ChevronRight />
           </button>
           <button onClick={() => show("help")}>
@@ -817,7 +817,7 @@ export function Workspace() {
           {offline && (
             <button className="local" onClick={() => show("help")}>
               <i className="online" />
-              Mode lokal
+              Kutipan langsung
             </button>
           )}
           <button aria-label="Ganti tema" onClick={toggleTheme}>
@@ -1013,9 +1013,8 @@ export function Workspace() {
             </p>
             <h3>2. Pilih sumber dan ajukan pertanyaan</h3>
             <p>
-              Gunakan tombol sumber untuk membatasi pencarian. Di mode lokal, jawaban mengambil
-              kutipan asli. Gunakan istilah dari dokumen, misalnya ERR_RATE_4291. Mode Gemini
-              memerlukan konfigurasi server.
+              Pilih dokumen melalui tombol Sumber. Ajukan pertanyaan spesifik, misalnya
+              &ldquo;Berapa hari cuti tahunan untuk karyawan tetap?&rdquo;
             </p>
             <h3>3. Periksa jawaban</h3>
             <p>

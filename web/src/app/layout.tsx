@@ -5,7 +5,7 @@ import { TopBar } from "@/components/TopBar";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "VeriRAG — AI Document Auditor",
+  title: "VeriRAG — Audit dokumen",
   description: "Periksa konflik, perubahan versi, dan klaim dengan bukti dari dokumen Anda.",
 };
 

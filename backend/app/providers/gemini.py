@@ -213,6 +213,7 @@ class GeminiProvider:
         }
         if json_mode:
             generation_config["responseMimeType"] = "application/json"
+            generation_config["maxOutputTokens"] = 4096
         return {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],

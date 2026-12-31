@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.accounts import Member, Visitor, visible
 from app.db.models import Account, Document, DocumentChunk
-from app.services.auditor import Line, changes, scan, semantic
+from app.services.auditor import Line, changes, combined_scan, scan, semantic
 
 router = APIRouter(prefix="/api/audit")
 
@@ -89,6 +89,7 @@ async def generate(
     if body.mode == "claim" and len(claim) < 3:
         raise HTTPException(422, "Masukkan pernyataan.")
     lines = await read_lines(db, owner, body.ids)
+    fallback = False
     if body.ai:
         provider = request.app.state.provider
         if not owner or provider.provider_name != "gemini" or body.mode == "compare":
@@ -97,14 +98,12 @@ async def generate(
             raise HTTPException(413, "Untuk Gemini pilih kurang dari 75.000 karakter.")
         try:
             findings = await semantic(provider, lines, claim)
-        except Exception as exc:
-            raise HTTPException(
-                502, "Respons AI tidak valid. Ulangi atau gunakan mode lokal."
-            ) from exc
-        if not claim:
-            findings.extend(
-                r for r in await asyncio.to_thread(scan, lines) if r["kind"] == "Kedaluwarsa"
-            )
+        except (RuntimeError, ValueError, KeyError, TypeError, TimeoutError):
+            fallback = True
+            findings = await asyncio.to_thread(scan, lines, claim)
+        else:
+            if not claim:
+                findings = await asyncio.to_thread(combined_scan, lines, findings)
     elif body.mode == "compare":
         if len(lines) > 1200:
             raise HTTPException(413, "Perbandingan dibatasi 1.200 kalimat.")
@@ -121,7 +120,8 @@ async def generate(
         "ids": list(map(str, body.ids)),
         "claim": claim,
         "created": datetime.now(UTC).isoformat(),
-        "ai": body.ai,
+        "ai": body.ai and not fallback,
+        "fallback": fallback,
         "auto": automatic,
         "count": len(lines),
         "total": len(findings),

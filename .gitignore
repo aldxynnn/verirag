@@ -36,3 +36,11 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+.vercel/
+.railway/
+*.pem
+*.key
+*.p12
+*.pfx
+*.dump
+*.sql.gz

@@ -87,14 +87,14 @@ export function TopBar() {
           >
             <i className={health?.status === "ok" ? "online" : ""} />
             {healthError
-              ? "API offline"
+              ? "Unavailable"
               : !health
                 ? "Connecting"
                 : health.status !== "ok"
                   ? "Degraded"
                   : health.provider === "gemini"
                     ? "API online"
-                    : "Local mode"}
+                    : "Text search"}
           </span>
           <button
             onClick={toggleTheme}

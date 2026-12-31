@@ -225,16 +225,10 @@ export function EvalsClient() {
         </div>
       ) : !benchmark ? (
         <div className="panel-surface p-6">
-          <h2 className="text-[15px] font-semibold text-ink">No benchmark report persisted yet</h2>
-          <p className="mt-1.5 max-w-[65ch] text-[13px] text-ink-secondary">
-            VeriRAG never displays fabricated evaluation metrics. Run the reproducible CLI suite
-            against PostgreSQL + pgvector with an active{" "}
-            <code className="font-mono text-ink">GEMINI_API_KEY</code> to generate and persist real
-            measurements:
+          <h2 className="text-[15px] font-semibold text-ink">No evaluation report</h2>
+          <p className="mt-1.5 text-[13px] text-ink-secondary">
+            Retrieval and answer quality metrics appear here after an evaluation run.
           </p>
-          <pre className="mt-3 overflow-x-auto rounded-[4px] border border-hairline bg-canvas p-3 font-mono text-[12px] text-ink">
-            python -m evals.run_eval --output evals/results/latest_benchmark.json
-          </pre>
         </div>
       ) : (
         <>
@@ -243,10 +237,8 @@ export function EvalsClient() {
               role="status"
               className="rounded-[4px] border border-warn/40 bg-warn-subtle px-4 py-2.5 text-[13px] text-warn"
             >
-              This artifact was recorded using the deterministic offline test double (
-              <code className="font-mono">{benchmark.provider}</code>) — not live Gemini API
-              weights. Set <code className="font-mono">GEMINI_API_KEY</code> and re-run{" "}
-              <code className="font-mono">python -m evals.run_eval</code> for live model metrics.
+              These results measure retrieval with a test provider. They do not measure Gemini
+              responses.
             </div>
           ) : null}
 

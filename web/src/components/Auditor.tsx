@@ -85,6 +85,7 @@ type Report = {
   total: number;
   claim: string;
   ai: boolean;
+  fallback?: boolean;
   error?: string;
 };
 type Status = "pending" | "accepted" | "dismissed";
@@ -102,8 +103,14 @@ const labels = {
   account: "Akun saya",
   delete: "Hapus dokumen?",
   monitor: "Pemantauan otomatis",
-  developer: "Alat developer",
+  developer: "Alat teknis",
 };
+const method = (report: Report) =>
+  report.ai
+    ? "Gemini"
+    : report.fallback
+      ? "Pemeriksaan teks (Gemini tidak tersedia)"
+      : "Pemeriksaan teks";
 const statuses = { pending: "Perlu ditinjau", accepted: "Dikonfirmasi", dismissed: "Diabaikan" };
 const tabs = { dashboard: "Ringkasan", library: "Dokumen", history: "Riwayat audit" };
 const time = (s: string) =>
@@ -363,7 +370,7 @@ export function Auditor() {
       setReviews((prev) => ({ ...prev, [item.id]: saved }));
       close();
       setMessage(
-        member ? "Tinjauan tersimpan." : "Tinjauan demo berlaku hingga halaman dimuat ulang.",
+        member ? "Tinjauan tersimpan." : "Tinjauan ini tersimpan selama halaman tetap terbuka.",
       );
     });
   }
@@ -540,7 +547,7 @@ export function Auditor() {
           </button>
           <button onClick={() => open(member ? "developer" : "login")}>
             <CodeXml />
-            Developer
+            Alat teknis
           </button>
           <button onClick={() => open("help")}>
             <CircleHelp />
@@ -555,7 +562,7 @@ export function Auditor() {
           </button>
           <span className="a-bread">
             <FolderLock />
-            {member ? "Ruang pribadi" : "Ruang demo"}
+            {member ? "Ruang pribadi" : "Studi kasus"}
             <ChevronRight />
             <b>{tabs[tab]}</b>
           </span>
@@ -590,10 +597,14 @@ export function Auditor() {
                 <Landscape />
                 <div>
                   <small>
-                    <ShieldCheck /> AI Document Auditor
+                    <ShieldCheck /> {member ? "Pemeriksaan dokumen" : "Studi kasus SDM"}
                   </small>
-                  <h1>Pusat audit</h1>
-                  <p>Temukan konflik, cek perubahan, dan telusuri bukti di balik setiap temuan.</p>
+                  <h1>Audit dokumen</h1>
+                  <p>
+                    {member
+                      ? "Temukan aturan yang bertentangan dan bandingkan kutipan sumbernya."
+                      : "Cuti tahunan 12 atau 14 hari? Periksa dua kebijakan yang berbeda."}
+                  </p>
                   <div className="a-actions">
                     <button
                       className="a-solid"
@@ -627,9 +638,7 @@ export function Auditor() {
                   {loading
                     ? "Memeriksa…"
                     : current
-                      ? (current.ai ? "Gemini" : "Pemeriksaan lokal") +
-                        " · " +
-                        time(current.created)
+                      ? method(current) + " · " + time(current.created)
                       : "Belum ada audit"}
                 </small>
               </div>
@@ -728,11 +737,12 @@ export function Auditor() {
                     <button
                       onClick={() => {
                         setSamples(true);
+                        setAi(false);
                         setIds(demo.map((d) => d.id));
                         open("scan");
                       }}
                     >
-                      Coba contoh SDM <ArrowRight />
+                      Buka studi kasus <ArrowRight />
                     </button>
                   </div>
                 ) : !rowList.length ? (
@@ -787,8 +797,8 @@ export function Auditor() {
               )}
               {!member && (
                 <p className="a-caption">
-                  Dokumen demo bersifat fiktif. Masuk untuk mengaudit dokumen pribadi dan menyimpan
-                  tinjauan.
+                  Studi kasus ini menggunakan kebijakan SDM fiktif. Masuk untuk mengaudit dokumen
+                  pribadi dan menyimpan tinjauan.
                 </p>
               )}
             </>
@@ -860,7 +870,7 @@ export function Auditor() {
               <p>
                 {member
                   ? "20 pemeriksaan terakhir yang tersimpan di akunmu."
-                  : "Hasil demo hanya tersedia hingga halaman dimuat ulang."}
+                  : "Masuk untuk menyimpan riwayat audit."}
               </p>
               <section className="a-card">
                 {reports.map((r) => (
@@ -962,7 +972,7 @@ export function Auditor() {
               />
             </label>
             {panel === "register" && (
-              <p>Simpan kata sandi dengan baik. Pemulihan akun lewat email belum tersedia.</p>
+              <p>Simpan kata sandi di tempat aman. Akun ini tidak memiliki email pemulihan.</p>
             )}
             <button className="a-solid" disabled={busy}>
               {busy ? "Memproses…" : labels[panel]}
@@ -1062,13 +1072,14 @@ export function Auditor() {
             {member && gemini && panel !== "compare" && (
               <label>
                 <input type="checkbox" checked={ai} onChange={() => setAi(!ai)} /> Gunakan Gemini
-                untuk analisis semantik. Isi dokumen akan dikirim ke Google.
+                untuk menilai konteks. Google akan memproses teks dokumen yang dipilih. Jika Gemini
+                tidak tersedia, audit dilanjutkan dengan pemeriksaan teks.
               </label>
             )}
             {!ai && (
               <p>
-                Mode lokal menggunakan aturan teks. Perbedaan konteks dan pengecualian perlu
-                diperiksa manual.
+                Periksa kutipan sumber sebelum mengambil keputusan. Ketentuan yang berbeda bisa
+                berlaku untuk kelompok yang berbeda.
               </p>
             )}
             <footer>
@@ -1106,6 +1117,9 @@ export function Auditor() {
                 <h3>{item.title}</h3>
               </div>
             </div>
+            {current?.fallback && (
+              <p role="status">Gemini tidak tersedia. Hasil ini menggunakan pemeriksaan teks.</p>
+            )}
             <p>{item.detail}</p>
             {item.refs.map((r, i) => {
               const document = docs.find((d) => d.id === r.doc);
@@ -1166,9 +1180,8 @@ export function Auditor() {
         {panel === "monitor" && (
           <>
             <p>
-              Setiap unggahan baru memicu pemeriksaan lokal atas seluruh dokumen pribadi di akunmu.
-              Hasil masuk ke Riwayat audit. Pemantauan ini tidak memeriksa perubahan di luar
-              VeriRAG.
+              Setiap unggahan baru memicu pemeriksaan ulang seluruh dokumen pribadimu. Hasil masuk
+              ke Riwayat audit. Pemantauan ini tidak memeriksa perubahan di luar VeriRAG.
             </p>
             {member ? (
               <button
@@ -1193,9 +1206,9 @@ export function Auditor() {
         )}
         {panel === "developer" && (
           <div className="dev-menu">
-            <p>Workbench untuk pengujian teknis. Riwayat permintaan dibatasi per akun.</p>
+            <p>Telusuri cara sistem memilih sumber untuk setiap jawaban.</p>
             <a href="/developer">
-              Workbench & JSON <ChevronRight />
+              Analisis jawaban <ChevronRight />
             </a>
             <a href="/evals">
               Evaluasi <ChevronRight />
@@ -1219,9 +1232,9 @@ export function Auditor() {
             </p>
             <h3>Apa yang diperiksa?</h3>
             <p>
-              Mode lokal mencari angka, negasi, tanggal berlaku, dan kalimat serupa. Bandingkan
-              versi memeriksa kalimat yang ditambah, dihapus, atau diubah. Tidak semua perbedaan
-              berarti konflik. PDF hasil pindai perlu diubah menjadi teks terlebih dahulu.
+              VeriRAG memeriksa perbedaan angka, pengecualian, dan masa berlaku. Bandingkan versi
+              memeriksa kalimat yang ditambah, dihapus, atau diubah. Tidak semua perbedaan berarti
+              konflik. PDF hasil pindai perlu diubah menjadi teks terlebih dahulu.
             </p>
             <h3>Siapa yang bisa melihat data?</h3>
             <p>
@@ -1231,8 +1244,8 @@ export function Auditor() {
             </p>
             <p>
               {gemini
-                ? "Gemini aktif. Pemrosesan unggahan dan tanya jawab menggunakan API Google."
-                : "Mode lokal aktif. Gemini tidak terhubung."}
+                ? "Google memproses teks unggahan dan pertanyaan melalui Gemini."
+                : "Pemeriksaan teks berlangsung di server VeriRAG."}
             </p>
           </>
         )}
@@ -1262,8 +1275,7 @@ export function Auditor() {
         <div className="print-report">
           <h1>VeriRAG · {labels[current.mode]}</h1>
           <p>
-            {time(current.created)} · {current.ai ? "Gemini" : "Lokal"} ·{" "}
-            {member ? user.name : "Demo"}
+            {time(current.created)} · {method(current)} · {member ? user.name : "Studi kasus"}
           </p>
           <p>{names(current).join(" · ")}</p>
           <p>

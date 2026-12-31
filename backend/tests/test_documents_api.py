@@ -57,8 +57,8 @@ def _app_with_session(session: _FakeSession) -> Any:
     )
     owner = uuid.uuid4()
     if session._doc is not None and not session._doc.is_builtin:
-        session._doc.owner_id=owner
-    app.dependency_overrides[required]=lambda:owner
+        session._doc.owner_id = owner
+    app.dependency_overrides[required] = lambda: owner
     app.state.session_factory = lambda: session
     return app
 

@@ -50,7 +50,11 @@ main:has(.auditor) {
   stroke-width: 1.85;
   flex: none;
 }
+.a-sidebar::-webkit-scrollbar {
+  display: none;
+}
 .a-sidebar {
+  scrollbar-width: none;
   background: var(--bg);
   border-right: 1px solid var(--line);
   color: var(--text);

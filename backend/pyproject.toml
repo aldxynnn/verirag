@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "verirag-backend"
-version = "1.0.2"
-description = "Grounded Hybrid RAG, Structured Extraction & LLM Evaluation Backend"
+version = "2.0.0"
+description = "Document auditing, version comparison and evidence review"
 requires-python = ">=3.12"
 dependencies = [
     "argon2-cffi>=25.1,<26",
@@ -34,6 +34,9 @@ dev = [
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["app*"]
+
+[tool.setuptools.package-data]
+app = ["samples/*.md"]
 
 [tool.ruff]
 target-version = "py312"
