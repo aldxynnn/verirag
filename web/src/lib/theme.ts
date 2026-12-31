@@ -7,9 +7,7 @@ const themeListeners = new Set<() => void>();
 
 function getClientTheme(): ThemeMode {
   if (typeof window === "undefined") return "light";
-  const stored = window.localStorage.getItem("verirag-theme");
-  if (stored === "dark" || stored === "light") return stored;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return window.localStorage.getItem("verirag-theme") === "dark" ? "dark" : "light";
 }
 
 function subscribeTheme(callback: () => void): () => void {

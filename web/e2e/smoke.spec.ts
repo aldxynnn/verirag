@@ -242,3 +242,14 @@ test("auditor demo opens both sources and records a review", async ({ page }) =>
   await page.getByRole("button", { name: "Masuk", exact: true }).click();
   await expect(page.getByText("Belum punya akun? Daftar")).toBeVisible();
 });
+
+test("starts in light mode and remembers an explicit theme choice", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Ganti tema" }).click();
+  await expect(root).toHaveAttribute("data-theme", "dark");
+  await page.reload();
+  await expect(root).toHaveAttribute("data-theme", "dark");
+});
