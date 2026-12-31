@@ -219,3 +219,19 @@ async def test_hybrid_query_sse_guardrails_extraction_and_traces(live_client: As
     single_trace = await live_client.get(f"/api/traces/{first_req_id}")
     assert single_trace.status_code == 200
     assert single_trace.json()["request_id"] == first_req_id
+
+
+@pytest.mark.integration
+async def test_document_scope_and_reader(live_client: AsyncClient) -> None:
+    documents = (await live_client.get("/api/documents")).json()["documents"]
+    doc = next(d for d in documents if d["source_type"] == "pdf")
+    path = "/api/documents/" + doc["id"]
+    passages = (await live_client.get(path + "/passages")).json()
+    assert any("ERR_RATE_4291" in p["text"] for p in passages)
+    assert (await live_client.get(path + "/sample-pdf")).content.startswith(b"%PDF")
+    body = {"query": "ERR_RATE_4291", "stream": False, "document_ids": [doc["id"]]}
+    result = await live_client.post("/api/query", json=body)
+    chunks = result.json()["trace"]["top_k_chunks"]
+    assert chunks and all(chunk["document_id"] == doc["id"] for chunk in chunks)
+    empty = await live_client.post("/api/query", json={**body, "document_ids": []})
+    assert empty.status_code == 422

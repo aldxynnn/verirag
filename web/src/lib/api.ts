@@ -41,14 +41,14 @@ async function parseError(res: Response): Promise<ApiError> {
       return new ApiError(
         body.detail.message || `HTTP ${res.status}`,
         res.status,
-        body.detail.code || "ERR_API"
+        body.detail.code || "ERR_API",
       );
     }
     if (body.error && typeof body.error === "object") {
       return new ApiError(
         body.error.message || `HTTP ${res.status}`,
         res.status,
-        body.error.code || "ERR_API"
+        body.error.code || "ERR_API",
       );
     }
   } catch {
@@ -93,10 +93,12 @@ export async function uploadDocument(file: File): Promise<DocumentIngestResponse
   return (await res.json()) as DocumentIngestResponse;
 }
 
-export function deleteDocument(documentId: string): Promise<{ deleted_id: string; doc_slug: string }> {
+export function deleteDocument(
+  documentId: string,
+): Promise<{ deleted_id: string; doc_slug: string }> {
   return fetchJson<{ deleted_id: string; doc_slug: string }>(
     `/api/documents/${encodeURIComponent(documentId)}`,
-    { method: "DELETE" }
+    { method: "DELETE" },
   );
 }
 
@@ -117,7 +119,7 @@ export function runStructuredExtraction(
     rerank: boolean;
     model_tier: ModelTier;
   },
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<ExtractResponse> {
   return fetchJson<ExtractResponse>("/api/extract", {
     method: "POST",
@@ -150,6 +152,7 @@ export interface StreamQueryCallbacks {
 
 export async function streamGroundedQuery(
   params: {
+    document_ids?: string[];
     query: string;
     retrieval_mode: RetrievalMode;
     top_k: number;
@@ -157,7 +160,7 @@ export async function streamGroundedQuery(
     model_tier: ModelTier;
   },
   callbacks: StreamQueryCallbacks,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<void> {
   const res = await fetch(`${API_BASE_URL}/api/query`, {
     method: "POST",
@@ -199,7 +202,7 @@ export async function streamGroundedQuery(
       throw new ApiError(
         String(parsed.message || "Query stream failed."),
         502,
-        String(parsed.code || "ERR_STREAM")
+        String(parsed.code || "ERR_STREAM"),
       );
     }
     if (eventName === "retrieval" && callbacks.onRetrieval) {
@@ -209,7 +212,7 @@ export async function streamGroundedQuery(
           chunks: ChunkEvidence[];
           embed_ms?: number;
           retrieve_ms?: number;
-        }
+        },
       );
     } else if (eventName === "token" && callbacks.onToken) {
       callbacks.onToken(String(parsed.delta || ""));
@@ -223,7 +226,7 @@ export async function streamGroundedQuery(
           refused: boolean;
           refusal_reason: string | null;
           injection_detected: boolean;
-        }
+        },
       );
     } else if (eventName === "trace" && callbacks.onTrace) {
       callbacks.onTrace(parsed as unknown as TraceRecord);
@@ -249,4 +252,9 @@ export async function streamGroundedQuery(
   if (buffer.trim()) {
     processBlock(buffer.trim());
   }
+}
+
+export type Passage = { id: string; text: string; page: number; section: string };
+export function fetchPassages(id: string) {
+  return fetchJson<Passage[]>(`/api/documents/${encodeURIComponent(id)}/passages`);
 }

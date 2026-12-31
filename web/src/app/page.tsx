@@ -1,5 +1,5 @@
-import { WorkbenchClient } from "@/components/WorkbenchClient";
+import { Workspace } from "@/components/Workspace";
 
-export default function WorkbenchPage() {
-  return <WorkbenchClient />;
+export default function Home() {
+  return <Workspace />;
 }

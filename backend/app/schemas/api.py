@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -59,6 +60,7 @@ class DocumentDeleteResponse(BaseModel):
 
 
 class QueryRequest(BaseModel):
+    document_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=500)
     query: str = Field(min_length=2, max_length=2000)
     retrieval_mode: Literal["vector_only", "hybrid_rrf"] = "hybrid_rrf"
     top_k: int = Field(default=5, ge=1, le=10)

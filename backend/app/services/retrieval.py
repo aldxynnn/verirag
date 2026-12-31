@@ -212,6 +212,7 @@ async def _fetch_vector_candidates(
     query_vector: list[float],
     *,
     limit: int,
+    document_ids: list[str] | None = None,
     ef_search: int = 40,
 ) -> list[RankedCandidate]:
     await session.execute(text(f"SET LOCAL hnsw.ef_search = {int(ef_search)}"))
@@ -227,12 +228,13 @@ async def _fetch_vector_candidates(
             content,
             GREATEST(0.0, 1.0 - (embedding <=> CAST(:query_vec AS vector))) AS vector_score
         FROM document_chunks
+        WHERE (CAST(:scope AS uuid[]) IS NULL OR document_id = ANY(CAST(:scope AS uuid[])))
         ORDER BY embedding <=> CAST(:query_vec AS vector) ASC
         LIMIT :limit
         """
     )
     result = await session.execute(
-        sql, {"query_vec": _vector_literal(query_vector), "limit": limit}
+        sql, {"query_vec": _vector_literal(query_vector), "limit": limit, "scope": document_ids}
     )
     candidates: list[RankedCandidate] = []
     for idx, row in enumerate(result.mappings(), start=1):
@@ -257,6 +259,7 @@ async def _fetch_lexical_candidates(
     query: str,
     *,
     limit: int,
+    document_ids: list[str] | None = None,
 ) -> list[RankedCandidate]:
     tsq = build_lexical_tsquery(query)
     if not tsq:
@@ -274,11 +277,12 @@ async def _fetch_lexical_candidates(
             ts_rank_cd(search_vector, to_tsquery('english', :tsq), 32) AS lexical_score
         FROM document_chunks
         WHERE search_vector @@ to_tsquery('english', :tsq)
+          AND (CAST(:scope AS uuid[]) IS NULL OR document_id = ANY(CAST(:scope AS uuid[])))
         ORDER BY lexical_score DESC, id ASC
         LIMIT :limit
         """
     )
-    result = await session.execute(sql, {"tsq": tsq, "limit": limit})
+    result = await session.execute(sql, {"tsq": tsq, "limit": limit, "scope": document_ids})
     candidates: list[RankedCandidate] = []
     for idx, row in enumerate(result.mappings(), start=1):
         candidates.append(
@@ -306,17 +310,24 @@ async def retrieve_chunks(
     top_k: int,
     rerank: bool,
     settings: Settings,
+    document_ids: list[str] | None = None,
 ) -> list[RankedCandidate]:
     """Execute either `vector_only` or `hybrid_rrf` retrieval against PostgreSQL + pgvector."""
     if mode == "vector_only":
-        candidates = await _fetch_vector_candidates(session, query_vector, limit=top_k)
+        candidates = await _fetch_vector_candidates(
+            session, query_vector, limit=top_k, document_ids=document_ids
+        )
         for item in candidates:
             item.rrf_score = item.vector_score
         return candidates
 
     pool_limit = max(top_k * 4, settings.retrieval_candidate_limit)
-    vec_candidates = await _fetch_vector_candidates(session, query_vector, limit=pool_limit)
-    lex_candidates = await _fetch_lexical_candidates(session, query, limit=pool_limit)
+    vec_candidates = await _fetch_vector_candidates(
+        session, query_vector, limit=pool_limit, document_ids=document_ids
+    )
+    lex_candidates = await _fetch_lexical_candidates(
+        session, query, limit=pool_limit, document_ids=document_ids
+    )
     identifiers = extract_exact_identifiers(query)
 
     return reciprocal_rank_fusion(

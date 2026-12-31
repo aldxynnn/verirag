@@ -5,9 +5,10 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 
-from app.db.models import Document
+from app.db.models import Document, DocumentChunk
 from app.providers.gemini import GeminiProviderError
 from app.schemas.api import (
     DocumentDeleteResponse,
@@ -127,3 +128,38 @@ async def delete_document(document_id: str, request: Request) -> DocumentDeleteR
         await session.commit()
 
     return DocumentDeleteResponse(deleted_id=str(parsed_id), doc_slug=slug)
+
+
+@router.get("/{document_id}/passages")
+async def read_passages(document_id: uuid.UUID, request: Request) -> list[dict[str, str | int]]:
+    async with request.app.state.session_factory() as session:
+        rows = (
+            await session.execute(
+                select(
+                    DocumentChunk.id,
+                    DocumentChunk.page,
+                    DocumentChunk.section,
+                    DocumentChunk.content,
+                )
+                .where(DocumentChunk.document_id == document_id)
+                .order_by(DocumentChunk.chunk_index)
+            )
+        ).all()
+    if not rows:
+        raise HTTPException(status_code=404, detail="No indexed passages found.")
+    return [
+        {"id": str(row.id), "page": row.page, "section": row.section, "text": row.content}
+        for row in rows
+    ]
+
+
+@router.get("/{document_id}/sample-pdf")
+async def sample_pdf(document_id: uuid.UUID, request: Request) -> FileResponse:
+    async with request.app.state.session_factory() as session:
+        doc = await session.get(Document, document_id)
+        if doc and doc.is_builtin and doc.source_type == "pdf":
+            root = request.app.state.settings.corpus_path.resolve()
+            path = (root / doc.filename).resolve()
+            if path.parent == root and path.is_file() and path.suffix.lower() == ".pdf":
+                return FileResponse(path, media_type="application/pdf")
+    raise HTTPException(status_code=404, detail="Sample PDF unavailable.")

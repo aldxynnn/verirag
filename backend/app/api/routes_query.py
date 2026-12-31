@@ -24,6 +24,7 @@ async def query_rag(body: QueryRequest, request: Request) -> StreamingResponse |
     provider = request.app.state.provider
     session_factory = request.app.state.session_factory
 
+    scope = [str(key) for key in body.document_ids] if body.document_ids else None
     if body.stream:
 
         async def safe_stream() -> AsyncIterator[str]:
@@ -32,6 +33,7 @@ async def query_rag(body: QueryRequest, request: Request) -> StreamingResponse |
                     session_factory,
                     provider,
                     settings,
+                    document_ids=scope,
                     query=body.query,
                     retrieval_mode=body.retrieval_mode,
                     top_k=body.top_k,
@@ -72,6 +74,7 @@ async def query_rag(body: QueryRequest, request: Request) -> StreamingResponse |
             top_k=body.top_k,
             rerank=body.rerank,
             model_tier=body.model_tier,
+            document_ids=scope,
         )
     except GeminiProviderError as exc:
         raise HTTPException(

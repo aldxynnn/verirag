@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
+import { useTheme } from "@/lib/theme";
 import { fetchHealth } from "@/lib/api";
 import type { HealthResponse } from "@/lib/types";
 import {
@@ -15,48 +16,23 @@ import {
 } from "lucide-react";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Workbench", icon: IconSearch },
+  { href: "/developer", label: "Workbench", icon: IconSearch },
   { href: "/documents", label: "Documents", icon: IconDocument },
   { href: "/evals", label: "Evaluations", icon: IconChart },
 ] as const;
-
-type ThemeMode = "light" | "dark";
-
-const themeListeners = new Set<() => void>();
-
-function getClientTheme(): ThemeMode {
-  if (typeof window === "undefined") return "light";
-  const stored = window.localStorage.getItem("verirag-theme");
-  if (stored === "dark" || stored === "light") return stored;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
-function subscribeTheme(callback: () => void): () => void {
-  themeListeners.add(callback);
-  return () => {
-    themeListeners.delete(callback);
-  };
-}
-
-function setStoredTheme(next: ThemeMode): void {
-  window.localStorage.setItem("verirag-theme", next);
-  document.documentElement.dataset.theme = next;
-  for (const listener of themeListeners) {
-    listener();
-  }
-}
 
 export function TopBar() {
   const pathname = usePathname();
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState(false);
-  const theme = useSyncExternalStore<ThemeMode>(subscribeTheme, getClientTheme, () => "light");
+  const { theme, toggleTheme } = useTheme();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
   useEffect(() => {
+    if (pathname === "/") return;
     let cancelled = false;
     const refresh = () =>
       fetchHealth()
@@ -77,16 +53,13 @@ export function TopBar() {
       window.removeEventListener("corpus-change", refresh);
       cancelled = true;
     };
-  }, []);
+  }, [pathname]);
 
-  const toggleTheme = () => {
-    setStoredTheme(theme === "light" ? "dark" : "light");
-  };
-
+  if (pathname === "/") return null;
   return (
     <header className="mast">
       <div className="wrap">
-        <Link href="/" className="brand" aria-label="VeriRAG home">
+        <Link href="/" className="brand" aria-label="Kembali ke ruang kerja">
           <svg width="34" height="32" viewBox="0 0 34 32" aria-hidden="true">
             <path fill="#a894ff" d="M0 3h10l9 17-4 9z" />
             <path fill="#6744ef" d="M14 29 27 3h7L21 29z" />

@@ -4,9 +4,8 @@ import { TopBar } from "@/components/TopBar";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "VeriRAG — Grounded Hybrid RAG & LLM Evaluation Workbench",
-  description:
-    "Grounded hybrid retrieval (pgvector HNSW + PostgreSQL FTS RRF), strict Pydantic v2 structured extraction, per-request trace inspection, and reproducible LLM evaluation.",
+  title: "VeriRAG — Ruang kerja dokumen AI",
+  description: "Tanya, rangkum, dan periksa sumber jawaban dalam dokumen Anda.",
 };
 
 export default function RootLayout({
@@ -15,7 +14,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="id" suppressHydrationWarning>
       <body className="min-h-dvh bg-canvas text-ink antialiased">
         <TopBar />
         <main>{children}</main>

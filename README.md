@@ -1,6 +1,21 @@
-# VeriRAG — Grounded Hybrid RAG & LLM Evaluation Workbench
+# VeriRAG — AI Document Intelligence Workspace
 
-**VeriRAG answers technical questions and extracts strict JSON over PDF and Markdown documentation with verifiable `[doc:p.X]` citations, honest abstention when evidence is missing, and reproducible `vector_only` vs `hybrid_rrf` benchmarks.**
+VeriRAG helps teams and individual readers check policies, research notes and project plans. Ask a question in the Indonesian chat interface, select the documents to search, and open a numbered citation to read the passage in context.
+
+![VeriRAG document workspace](docs/screenshots/workspace-id.png)
+
+## Try the workspace locally
+
+1. Start the backend and web app using the setup below. Open the home page and upload the Markdown files in [examples](examples). The examples are fictional and separate from the evaluation corpus.
+2. Ask **Berapa jatah cuti tahunan?** and click the first citation. Try **Rangkum dokumen** for a short list of source excerpts.
+3. Choose **Bandingkan**, then select the Loka project plan and meeting notes. Compare the launch dates and registration targets. Both columns link to the original text. [See the comparison](docs/screenshots/compare-id.png).
+4. Use **Developer** for the technical workbench, JSON extraction, full index and evaluation dashboard. These tools use the entire corpus.
+
+The workspace sends document IDs to both search engines. Summaries select representative sentences locally and comparisons pair excerpts by shared terms. In offline mode the answers are also extractive. Configure Gemini for generative Q&A.
+
+**Storage and privacy.** The server shares its document index and request traces across clients. Workspaces organize sources and do not enforce access control. Use non-sensitive examples on shared deployments. Chat history and folders are browser-local. The workspace caches uploaded PDF originals in IndexedDB for page rendering. Other browsers can still read indexed text. Only text-based PDF and Markdown files up to 10 MB are supported.
+
+## Developer tools
 
 Built around PostgreSQL 18 + `pgvector` (HNSW + GIN `tsvector`), FastAPI, active Google Gemini models (`gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-embedding-2`), and a Next.js App Router workbench with a per-request Trace Inspector.
 
@@ -12,7 +27,7 @@ Built around PostgreSQL 18 + `pgvector` (HNSW + GIN `tsvector`), FastAPI, active
 
 ---
 
-## Try it in 1 minute
+## Published workbench demo
 
 | What | Link | Notes |
 | :--- | :--- | :--- |
